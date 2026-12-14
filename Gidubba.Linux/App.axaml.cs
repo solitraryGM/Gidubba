@@ -107,7 +107,22 @@ public partial class App : Application
                     DataContext = new StreamingOverlayViewModel(_overlayController!, connection, CopyText, OpenInBrowser),
                 }),
                 autoFollow: new AutoFollowSetting(LoadAutoFollow(), SaveAutoFollow),
-                openWebPage: OpenInBrowser);
+                openWebPage: OpenInBrowser,
+                reviewFguExport: review =>
+                {
+                    var dialog = new FguExportReviewWindow { DataContext = review };
+                    Dialogs.ShowModal(dialog);
+                    return dialog.Saved;
+                },
+                fguSettings: new Export.Fgu.FguExportSettingsStore(DataFolder),
+                confirmDiscard: () =>
+                {
+                    var dialog = new DiscardChangesWindow();
+                    Dialogs.ShowModal(dialog);
+                    return dialog.Discarded;
+                },
+                // Deleting a table that has unsaved edits: No is the default, as on Windows.
+                confirmDiscardingDelete: (message, title) => Dialogs.Confirm(message, title, defaultNo: true));
 
             // The Streaming Overlay listens (on 127.0.0.1 only) just while it is enabled; a port problem is shown in its dialog.
             _overlayController = new StreamingOverlayController(_overlay, DataFolder);

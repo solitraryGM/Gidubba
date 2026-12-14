@@ -22,6 +22,7 @@ public partial class ReviewView : UserControl
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
 
         AlignedRowsScroller.ScrollChanged += OnAlignedRowsScrollChanged;
+        EditorPanel.SizeChanged += OnEditorSizeChanged;
         AlignedHeaderScroller.ScrollChanged += OnAlignedHeaderScrollChanged;
 
         // The table name is the first thing worth checking.
@@ -61,7 +62,7 @@ public partial class ReviewView : UserControl
         }
 
         if (e.KeyModifiers != KeyModifiers.Control) return;
-        if (FormattingKey(e.Key) is not { } action || !IsResultTextBox(focused)) return;
+        if (focused is not TextBox { IsReadOnly: false } box || !IsResultTextBox(box) || FormattingKey(e.Key) is not { } action) return;
         e.Handled = true;
         ApplyFormatting(action);
     }
@@ -87,7 +88,7 @@ public partial class ReviewView : UserControl
     /// </summary>
     public void ApplyFormatting(FormattingAction action)
     {
-        if (DataContext is not ReviewViewModel vm) return;
+        if (DataContext is not ReviewViewModel { IsReviewEditable: true } vm) return;
         var box = FocusedElement(this) as TextBox;
         if (!IsResultTextBox(box)) box = null;
 
@@ -97,6 +98,38 @@ public partial class ReviewView : UserControl
     }
 
     private static bool IsResultTextBox(object? element) => element is TextBox { Name: "ResultTextBox", DataContext: EntryRowViewModel };
+
+    // ---- editor menus -------------------------------------------------------------------------------------------------
+
+    /// <summary>Down on a menu button opens its menu, as a click does.</summary>
+    private void OnEditorMenuKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Down || sender is not Button { Flyout: { } flyout } button) return;
+        flyout.ShowAt(button);
+        e.Handled = true;
+    }
+
+    /// <summary>Delete result set lists the sets by name each time the menu opens; it is unavailable while only one is left.</summary>
+    private void OnResultSetMenuOpening(object? sender, EventArgs e)
+    {
+        var delete = DeleteResultSetMenu;
+        delete.Items.Clear();
+        if (DataContext is not ReviewViewModel { IsReviewEditable: true } vm) return;
+        foreach (var set in vm.ResultSets)
+        {
+            delete.Items.Add(new MenuItem
+            {
+                Header = set.QualifiedName,
+                Command = vm.DeleteResultSetCommand,
+                CommandParameter = set,
+            });
+        }
+        delete.IsEnabled = vm.ResultSets.Count > 1;
+    }
+
+    /// <summary>Leave room for the set name, the column headings and at least one result row when the paste panel is open.</summary>
+    private void OnEditorSizeChanged(object? sender, SizeChangedEventArgs e) =>
+        PasteRowsScroller.MaxHeight = Math.Max(40, e.NewSize.Height - 90);
 
     // ---- edit tracking ----------------------------------------------------------------------------------------------
 
@@ -156,6 +189,19 @@ public partial class ReviewView : UserControl
         if (_subscribed is not null) _subscribed.PropertyChanged -= OnViewModelChanged;
         _subscribed = DataContext as ReviewViewModel;
         if (_subscribed is not null) _subscribed.PropertyChanged += OnViewModelChanged;
+        UpdateSourceColumn();
+    }
+
+    /// <summary>
+    /// The original text and its splitter take room only for a draft that has source text (a pasted table, not an edit of a saved
+    /// one). This view is reused between drafts, and a resize leaves its own width, so that is reset too.
+    /// </summary>
+    private void UpdateSourceColumn()
+    {
+        var hasSource = DataContext is ReviewViewModel { HasSourceText: true };
+        var column = EditorGrid.ColumnDefinitions[0];
+        column.MinWidth = hasSource ? 140 : 0;
+        column.Width = hasSource ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
     }
 
     private void OnFocused(object? sender, RoutedEventArgs e)
@@ -171,9 +217,23 @@ public partial class ReviewView : UserControl
         if (e.PropertyName == nameof(ReviewViewModel.SelectedRow) && vm.SelectedRow is { } row)
             HighlightSourceLines(row.SourceLineStart, row.SourceLineEnd);
 
-        // Opening the paste area puts the cursor in it; closing it (button or Escape) puts focus back where it came from.
+        if (e.PropertyName == nameof(ReviewViewModel.HasSourceText)) UpdateSourceColumn();
+
+        // Applying rows may switch the editor layout and disable the now-empty paste action: keep focus in the paste box.
+        if (e.PropertyName == nameof(ReviewViewModel.IsAligned) && FocusedElement(this) is Visual focused
+            && PasteRowsScroller.IsVisualAncestorOf(focused))
+            PasteRowsBox.Focus();
+
+        // Opening the paste area puts the cursor in it (in the destination first, if one must be chosen); closing it (button or
+        // Escape) puts focus back on Paste rows….
         if (e.PropertyName == nameof(ReviewViewModel.IsPasteRowsOpen))
-            Dispatcher.UIThread.Post(() => (vm.IsPasteRowsOpen ? (Control)PasteRowsBox : PasteRowsToggle).Focus(), DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!ReferenceEquals(DataContext, vm)) return;
+                Control target = !vm.IsPasteRowsOpen ? PasteRowsToggle
+                    : vm.NeedsPasteDestination ? PasteDestinationBox : PasteRowsBox;
+                target.Focus();
+            }, DispatcherPriority.Background);
     }
 
     /// <summary>Selects whole lines (one-based, inclusive) in the read-only original text.</summary>

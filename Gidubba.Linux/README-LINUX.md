@@ -21,6 +21,11 @@ The version shown in the app is read from `../TableForge/TableForge.csproj`, so 
 Builds cleanly and starts on Arch (.NET 10 SDK, Avalonia 11.3). dddice guest rolls have been checked end to end
 (prepare, 2d6+1, d20, d100) and the keyring store round-trips. dddice rolls appear in a floating window.
 
+Gidubba 1.7.0 for Linux has the Windows 1.7.0 screens: column import with Use columns / Keep original, the slimmer
+Review/Edit screen (Result sets, Paste rows…, Unique and Cleanup menus; Table Options folded away), Manage collection in
+the sidebar, the pinned Roll controls and Complete Result header, the Discard changes / Keep editing question before
+unsaved table work is left (also when the window is closed), and Export to Fantasy Grounds Unity (`.mod`).
+
 Highest-risk spots:
 - `Platform/UiSync.cs` — nested `Dispatcher.UIThread.MainLoop` used so the
   shared view models' synchronous dialog callbacks work.
@@ -39,6 +44,8 @@ Highest-risk spots:
 - **dddice account login** is kept in the desktop keyring (Secret Service: GNOME Keyring, KWallet…) via `secret-tool`
   (libsecret), not DPAPI. `dddice-account.json` holds only the name/room/theme. An account file copied from Windows
   shows as "Connection expired": reconnect once.
+- Dialogs (export reviews, About, Streaming Overlay) ask for their size again just after opening, because some tiling
+  window managers (i3) otherwise float them at their minimum size.
 - `--clipboard-diagnostic` mode omitted.
 - Clipboard, file pickers and "open folder/URL" use Avalonia's StorageProvider
   and `xdg-open`.

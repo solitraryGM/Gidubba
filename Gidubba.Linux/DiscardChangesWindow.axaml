@@ -1,0 +1,14 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="TableForge.DiscardChangesWindow"
+        Title="Discard unsaved changes?" SizeToContent="WidthAndHeight" CanResize="False"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner" Icon="/Assets/gidubba-256.png">
+    <!-- Keep editing is the default (Enter) and the cancel (Escape); only an explicit click discards. -->
+    <StackPanel Margin="20">
+        <TextBlock Text="Your unsaved work will be lost if you leave this screen." Margin="0,0,0,18" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <Button x:Name="DiscardButton" Content="Discard changes" Click="Discard_Click" Padding="12,5" />
+            <Button x:Name="KeepEditing" Content="Keep editing" IsDefault="True" IsCancel="True" Padding="12,5" Click="Keep_Click" />
+        </StackPanel>
+    </StackPanel>
+</Window>

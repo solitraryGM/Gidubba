@@ -14,12 +14,6 @@
     </UserControl.Resources>
 
     <UserControl.Styles>
-        <!-- A result line the table could not produce (an error) is smaller and red. -->
-        <Style Selector="TextBlock.problem">
-            <Setter Property="Foreground" Value="{DynamicResource ProblemText}" />
-            <Setter Property="FontSize" Value="18" />
-        </Style>
-
         <!-- A row's result text in the table listing: a used Unique row stays fully readable, only muted (its "Used" tag says why).
              The row just rolled keeps normal text on its green highlight, used or not. -->
         <Style Selector="TextBlock.entrytext.used:not(.matched)">
@@ -65,255 +59,340 @@
             <Setter Property="Foreground" Value="#555555" />
         </Style>
 
-        <!-- Complete Result: a line the table could not produce is red; a link note is gray, or amber when it is a warning. -->
-        <Style Selector="TextBlock.completeline.problem">
+        <!-- Complete Result steps: with several steps, the current one has a restrained green edge and a "Current" tag. -->
+        <Style Selector="Border.step">
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="3,0,0,0" />
+            <Setter Property="Padding" Value="10,0,0,0" />
+        </Style>
+        <Style Selector="Border.step.current">
+            <Setter Property="BorderBrush" Value="#2E6B3A" />
+        </Style>
+        <Style Selector="Border.step.single">
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+        <Style Selector="Border.currenttag">
+            <Setter Property="Background" Value="#E6F2E9" />
+            <Setter Property="BorderBrush" Value="#C3DECB" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="6,0,6,1" />
+            <Setter Property="Margin" Value="10,0,0,0" />
+        </Style>
+        <!-- A linked step's compact note ("Auto-followed from Area Type (5)", "Back to the original table"). -->
+        <Style Selector="TextBlock.stepnote">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="#666" />
+            <Setter Property="FontStyle" Value="Italic" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,0,0,1" />
+        </Style>
+        <!-- One part of a roll's metadata line, and the dot between two parts. -->
+        <Style Selector="TextBlock.meta">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="#555" />
+        </Style>
+        <Style Selector="TextBlock.metasep">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="#999" />
+            <Setter Property="Margin" Value="6,0" />
+        </Style>
+        <!-- One of several rolls from one action: its metadata line is shaded light green, so each roll's results read as a group. -->
+        <Style Selector="Border.metaband.batch">
+            <Setter Property="Background" Value="#EDF6EF" />
+            <Setter Property="Padding" Value="6,1" />
+        </Style>
+        <!-- The current step's results are the largest; an earlier step's are smaller; a problem is smaller still, and red. -->
+        <Style Selector="TextBlock.result">
+            <Setter Property="FontSize" Value="22" />
+        </Style>
+        <Style Selector="TextBlock.result.earlier">
+            <Setter Property="FontSize" Value="18" />
+        </Style>
+        <Style Selector="TextBlock.result.problem">
             <Setter Property="Foreground" Value="{DynamicResource ProblemText}" />
-        </Style>
-        <Style Selector="TextBlock.completenote">
-            <Setter Property="Foreground" Value="#777" />
-        </Style>
-        <Style Selector="TextBlock.completenote.warning">
-            <Setter Property="Foreground" Value="{DynamicResource WarningText}" />
+            <Setter Property="FontSize" Value="16" />
         </Style>
     </UserControl.Styles>
 
-    <!-- Gidubba 1.6: the Complete Result panel sits above the trail and never scrolls with it, so the assembled outcome stays in
-         view while the trail below scrolls to each new roll. -->
-    <Grid x:Name="RollLayout" RowDefinitions="Auto,*">
+    <!-- Gidubba 1.7: the controls and the Complete Result header stay pinned above one scrolling area: the results, then the entries. -->
+    <Grid x:Name="RollLayout" RowDefinitions="Auto,Auto,*">
 
-    <!-- The newest chain of rolls as one readable block (see CompleteResultBuilder). Shown only when there is something to
-         assemble (a linked table, or several results of one action); a plain roll looks exactly as it always did. Its body has
-         its own bounded scroll (see UpdateCompleteResultHeight), and collapsed it is only its header.
-         Its body is not a Tab stop (Tab goes toggle → Copy → trail); with either of those focused, Page Up / Page Down / Home /
-         End scroll it (see OnCompleteResultKeyDown). -->
-    <Border x:Name="CompleteResultPanel" Grid.Row="0" Background="#F7F8FA" BorderBrush="#DDD" BorderThickness="0,0,0,1" Padding="12,2,16,6"
-            IsVisible="{Binding CompleteResult.IsVisible}">
-        <Grid>
-            <Expander x:Name="CompleteResultExpander" IsExpanded="{Binding IsCompleteResultExpanded, Mode=TwoWay}"
-                      HorizontalAlignment="Stretch" Padding="0"
-                      AutomationProperties.Name="{Binding CompleteResultHeading}"
-                      AutomationProperties.HelpText="Page Up and Page Down scroll the complete result; Home and End go to its start and end.">
-                <Expander.Header>
-                    <TextBlock x:Name="CompleteResultHeadingText" Text="{Binding CompleteResultHeading}" FontWeight="SemiBold" Margin="4,4,0,4" />
-                </Expander.Header>
-                <ScrollViewer x:Name="CompleteResultScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                              Margin="0,2,0,0" Focusable="False" AutomationProperties.Name="Complete result text">
-                    <StackPanel Margin="22,0,4,0">
-                        <ItemsControl x:Name="CompleteResultPieces" ItemsSource="{Binding CompleteResult.Pieces}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel Margin="0,0,0,6">
-                                        <!-- "Occupants · 11 (resolved as 10)": which table and roll this part came from. Shown, never copied. -->
-                                        <TextBlock Text="{Binding Caption}" FontSize="12" Foreground="#666" TextWrapping="Wrap" />
-                                        <ItemsControl ItemsSource="{Binding Lines}">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <StackPanel>
-                                                        <TextBlock Classes="completeline" Classes.problem="{Binding IsProblem}"
-                                                                   views:FormattedText.Segments="{Binding ShownSegments}"
-                                                                   FontSize="18" TextWrapping="Wrap" />
-                                                        <!-- A link this last result did not, or could not, follow. Shown, never copied. -->
-                                                        <TextBlock Classes="completenote" Classes.warning="{Binding IsWarningNote}"
-                                                                   Text="{Binding Note}" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasNote}" />
-                                                    </StackPanel>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <!-- The linked table the chain is waiting on ("→ Loot — not rolled yet"). Shown, never copied. -->
-                        <TextBlock x:Name="CompleteResultPendingText" Text="{Binding CompleteResultPendingText}" FontStyle="Italic" Foreground="#777"
-                                   TextWrapping="Wrap" Margin="0,0,0,4" IsVisible="{Binding HasCompleteResultPending}" />
-                    </StackPanel>
-                </ScrollViewer>
-            </Expander>
-            <!-- Beside the header, outside the Expander's toggle, so it is its own button (and its own Tab stop). -->
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,0,0">
+    <StackPanel x:Name="RollControls" Grid.Row="0" Margin="16,6,16,4">
+        <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,4">
+            <TextBlock x:Name="CurrentTableHeading" Text="{Binding Title}" FontSize="22" FontWeight="SemiBold" MaxWidth="460"
+                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+            <TextBlock x:Name="CurrentDiceInfo" Grid.Column="1" Text="{Binding DiceInfo}" Foreground="#666"
+                       VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding DiceInfo}" />
+        </Grid>
+
+        <WrapPanel x:Name="PrimaryRollRow">
+            <Button x:Name="RollButton" Content="{Binding RollButtonLabel}" Classes="primary" HorizontalContentAlignment="Center"
+                    FontSize="16" MinWidth="128" Padding="12,4" Margin="0,0,12,4" Command="{Binding RollCommand}" />
+            <!-- How many independent rolls one Roll makes: chosen by the person (1 by default), never read from a table's text.
+                 Manual entry is always one typed result and ignores it. -->
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,4">
+                <TextBlock Text="Rolls:" Foreground="#666" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <ComboBox x:Name="RollCountBox" ItemsSource="{Binding RollCountOptions}" SelectedItem="{Binding RollCount}" MinWidth="64"
+                          IsEnabled="{Binding IsRollCountEditable}" AutomationProperties.Name="Number of rolls"
+                          ToolTip.Tip="How many times Roll rolls this table (each result is kept separately)" />
+            </StackPanel>
+            <!-- A temporary situational modifier for the next Roll only: added after the dice, then reset to 0. Not for d66,
+                 manual entry or inline rolls, and locked while a roll is in the air (that roll already took its value). -->
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,4" IsVisible="{Binding IsModifierAvailable}">
+                <TextBlock Text="Modifier:" Foreground="#666" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <TextBox x:Name="ModifierBox" Width="60" Padding="4" VerticalContentAlignment="Center"
+                         AutomationProperties.Name="Situational modifier"
+                         ToolTip.Tip="Added to the next Roll only (for example +2 or -1), then reset to 0. Not used by a typed roll."
+                         IsEnabled="{Binding IsModifierEditable}"
+                         Text="{Binding ModifierText}">
+                    <TextBox.KeyBindings>
+                        <KeyBinding Gesture="Enter" Command="{Binding RollCommand}" />
+                    </TextBox.KeyBindings>
+                </TextBox>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
+                <TextBlock Text="Enter a roll:" Foreground="#666" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <TextBox x:Name="ManualBox" Width="76" Padding="4" VerticalContentAlignment="Center"
+                         AutomationProperties.Name="Enter a roll" Text="{Binding ManualRollText}">
+                    <TextBox.KeyBindings>
+                        <KeyBinding Gesture="Enter" Command="{Binding ResolveManualCommand}" />
+                    </TextBox.KeyBindings>
+                </TextBox>
+                <Button Content="Resolve" Padding="10,3" Margin="6,0,0,0" VerticalAlignment="Center" Command="{Binding ResolveManualCommand}" />
+            </StackPanel>
+        </WrapPanel>
+
+        <WrapPanel x:Name="SecondaryRollRow">
+            <!-- One app-wide setting, remembered between sessions. Off is exactly the behavior Gidubba always had. -->
+            <CheckBox x:Name="AutoFollowBox" Content="Auto-follow linked tables" IsChecked="{Binding AutoFollow.IsOn}"
+                      VerticalAlignment="Center" Margin="0,0,12,3"
+                      ToolTip.Tip="After a roll or a result you enter, open its one linked table and roll it, and so on. Manual-selection tables are opened but not rolled." />
+            <!-- Only for a table with Unique rows: how many are used, and Reset (confirmed; the Unique setting itself is never changed here). -->
+            <WrapPanel x:Name="UsedResultsBar" VerticalAlignment="Center" Margin="0,0,12,3" IsVisible="{Binding HasUniqueRows}">
+                <TextBlock x:Name="UsedResultsSummaryText" Text="{Binding UsedResultsSummary}" Foreground="#555" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <Button x:Name="ResetUsedResultsButton" Content="Reset Used Results…" Padding="8,2" VerticalAlignment="Center"
+                        Command="{Binding ResetUsedResultsCommand}"
+                        ToolTip.Tip="Make every used Unique result of this table available to roll again. Which rows are Unique does not change." />
+            </WrapPanel>
+            <!-- Only after a link was followed: back to the table this screen was opened on. Nothing is rolled. -->
+            <Button x:Name="ReturnToOriginalButton" Command="{Binding ReturnToOriginalCommand}"
+                    Padding="8,2" Margin="0,0,12,3" MaxWidth="210" VerticalAlignment="Center"
+                    ToolTip.Tip="Make the table you started from current again. The previous sequence stays until your next successful roll."
+                    AutomationProperties.HelpText="Return to the starting table. A successful roll starts a new sequence."
+                    IsVisible="{Binding ShowReturnToOriginal}">
+                <TextBlock Text="{Binding ReturnToOriginalLabel}" TextTrimming="CharacterEllipsis" />
+            </Button>
+            <!-- The current table's own options, read-only, only when one is on. They are changed in Edit table (the tooltip says so). -->
+            <WrapPanel x:Name="TableOptionsBar" VerticalAlignment="Center" Margin="0,0,0,3" Background="Transparent"
+                       ToolTip.Tip="{Binding TableOptionsToolTip}" IsVisible="{Binding HasVisibleTableOptions}">
+                <TextBlock x:Name="ClampStatusText" Text="{Binding ClampStatus}" Foreground="#666" Margin="0,0,12,0"
+                           IsVisible="{Binding ShowClampStatus}" AutomationProperties.HelpText="{Binding TableOptionsToolTip}" />
+                <TextBlock x:Name="ManualSelectionStatusText" Text="{Binding ManualSelectionStatus}" Foreground="#666"
+                           IsVisible="{Binding IsManualSelection}" AutomationProperties.HelpText="{Binding TableOptionsToolTip}" />
+            </WrapPanel>
+        </WrapPanel>
+        <!-- Transient controls below the rows, so they appear without moving Roll or interrupting the inputs. -->
+        <StackPanel Orientation="Horizontal" Margin="0,1,0,2" IsVisible="{Binding IsRolling}">
+            <TextBlock x:Name="RollStatusText" Text="{Binding RollStatus}" AutomationProperties.AutomationId="RollStatus"
+                       Foreground="#555" VerticalAlignment="Center" Margin="0,0,8,0" />
+            <Button x:Name="StopButton" Content="Stop" Padding="10,2" Command="{Binding StopCommand}"
+                    ToolTip.Tip="Stop the roll or auto-follow under way" />
+        </StackPanel>
+        <TextBlock x:Name="ModifierErrorText" Text="{Binding ModifierError}" Foreground="{DynamicResource ProblemText}" TextWrapping="Wrap"
+                   IsVisible="{Binding HasModifierError}" />
+        <TextBlock x:Name="RollMessageText" Text="{Binding Message}" Foreground="{DynamicResource ProblemText}" TextWrapping="Wrap"
+                   IsVisible="{Binding HasMessage}" />
+    </StackPanel>
+
+    <!-- Complete Result: a slim pinned header for the results below, the one display of the current sequence. Collapsed, the
+         results are hidden so the entries can be browsed; Roll or a valid entered result opens them again. Copy Complete Result
+         copies what CompleteResultBuilder assembles from the same sequence (the Streaming Overlay uses it too). With the header or
+         Copy focused, Page Up, Page Down, Home and End scroll the results and entries below (see OnCompleteResultKeyDown). -->
+    <Border x:Name="CompleteResultPanel" Grid.Row="1" Background="#F7F8FA" BorderBrush="#DDD" BorderThickness="0,1,0,1" Padding="12,0,16,0">
+        <Grid ColumnDefinitions="*,Auto">
+            <ToggleButton x:Name="CompleteResultToggle" Classes="disclosure" HorizontalAlignment="Left" VerticalAlignment="Center"
+                          IsChecked="{Binding IsCompleteResultExpanded, Mode=TwoWay}"
+                          AutomationProperties.Name="{Binding CompleteResultHeading}"
+                          AutomationProperties.HelpText="Shows or hides the results. The table's entries stay below.">
+                <StackPanel Orientation="Horizontal" Margin="0,3">
+                    <Grid Width="16" Margin="0,0,4,0">
+                        <Path Data="M 0,0 L 4,4 0,8" Stroke="{Binding $parent[ToggleButton].Foreground}" StrokeThickness="1.5"
+                              HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !$parent[ToggleButton].IsChecked}" />
+                        <Path Data="M 0,0 L 4,4 8,0" Stroke="{Binding $parent[ToggleButton].Foreground}" StrokeThickness="1.5"
+                              HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding $parent[ToggleButton].IsChecked}" />
+                    </Grid>
+                    <TextBlock x:Name="CompleteResultHeadingText" Text="{Binding CompleteResultHeading}" VerticalAlignment="Center" />
+                </StackPanel>
+            </ToggleButton>
+            <!-- Beside the header, outside its toggle, so it is its own button (and its own Tab stop). -->
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock x:Name="CompleteResultCopyMessageText" Text="{Binding CompleteResultCopyMessage}" Foreground="#2E6B3A"
                            VerticalAlignment="Center" Margin="0,0,8,0" MaxWidth="320" TextTrimming="CharacterEllipsis"
                            ToolTip.Tip="{Binding CompleteResultCopyMessage}" IsVisible="{Binding HasCompleteResultCopyMessage}" />
-                <Button x:Name="CopyCompleteResultButton" Content="Copy Complete Result" Padding="10,2" VerticalAlignment="Center"
+                <Button x:Name="CopyCompleteResultButton" Content="Copy Complete Result" Padding="10,1" Margin="0,2" VerticalAlignment="Center"
                         Command="{Binding CopyCompleteResultCommand}"
-                        ToolTip.Tip="Copy the result text above, one result per line (without the table names and rolls)" />
+                        ToolTip.Tip="Copy the results below, one per line (without the table names and rolls)" />
             </StackPanel>
         </Grid>
     </Border>
 
-    <ScrollViewer x:Name="TrailScroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel x:Name="TrailContent" Margin="16">
+    <!-- One scrolling area: the results, then the current table's entries. -->
+    <ScrollViewer x:Name="TrailScroller" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="TrailContent" Margin="16,8">
 
-            <!-- The trail: every table rolled so far in this linked sequence, oldest first. -->
-            <ItemsControl x:Name="StepsList" ItemsSource="{Binding Steps}">
+            <!-- The active sequence, oldest step first, each with its latest action. Hidden while Complete Result is collapsed. -->
+            <ItemsControl x:Name="StepsList" ItemsSource="{Binding Steps}" AutomationProperties.Name="Complete result" Focusable="False"
+                          IsVisible="{Binding IsCompleteResultExpanded}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <StackPanel Margin="0,0,0,10">
-                            <TextBlock Text="↓" FontSize="22" Foreground="#888" Margin="0,0,0,6" IsVisible="{Binding !IsFirst}" />
+                        <!-- With several steps, the current one has a green edge and a "Current" tag. One step needs neither. -->
+                        <Border x:Name="StepPanel" Classes="step" Classes.current="{Binding IsCurrent}"
+                                Classes.single="{Binding $parent[ItemsControl].ItemCount, Converter={x:Static views:RollConverters.IsOne}}"
+                                Margin="0,0,0,10">
+                            <StackPanel>
+                                <!-- Only for a step auto-follow opened: a compact note of where it came from (the parent's result is on the step above). -->
+                                <TextBlock x:Name="AutoFollowedFromText" Classes="stepnote" Text="{Binding AutoFollowedFrom}" IsVisible="{Binding IsAutoFollowed}" />
+                                <!-- Only for a step Back to the original table added. -->
+                                <TextBlock x:Name="ReturnedText" Classes="stepnote" Text="Back to the original table" IsVisible="{Binding IsReturn}" />
+                                <!-- A linked sequence names each step ("↳" for a linked one). A single step already has the pinned heading. -->
+                                <WrapPanel x:Name="StepHeading" Margin="0,0,0,2"
+                                           IsVisible="{Binding $parent[ItemsControl].ItemCount, Converter={x:Static views:RollConverters.IsNotOne}}">
+                                    <TextBlock x:Name="LinkedStepMark" Text="↳" FontSize="18" Foreground="#888" Margin="0,0,6,0" VerticalAlignment="Center"
+                                               IsVisible="{Binding !IsFirst}" />
+                                    <TextBlock x:Name="StepTitleText" Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock x:Name="StepDiceInfoText" Text="{Binding DiceInfo}" FontSize="13" Foreground="#666" TextWrapping="Wrap"
+                                               VerticalAlignment="Center" Margin="10,0,0,0" />
+                                    <!-- Words, never colour alone: the green edge is repeated as a tag. -->
+                                    <Border x:Name="CurrentTagPill" Classes="currenttag" VerticalAlignment="Center" IsVisible="{Binding IsCurrent}">
+                                        <TextBlock x:Name="CurrentTagText" Text="Current" FontSize="11" Foreground="#234B39" />
+                                    </Border>
+                                </WrapPanel>
+                                <!-- The table's own description, when it has one: secondary, plain, wrapping. -->
+                                <TextBlock x:Name="DescriptionText" Text="{Binding Description}" Foreground="#666" TextWrapping="Wrap" Margin="0,0,0,4"
+                                           IsVisible="{Binding HasDescription}" />
+                                <!-- A Manual-selection table: a small hint that its result is meant to be chosen. Roll still works as always. -->
+                                <TextBlock x:Name="ManualSelectionHint" Text="Manual-selection table: choose the result and enter it above."
+                                           Foreground="{DynamicResource WarningText}" TextWrapping="Wrap" Margin="0,0,0,4"
+                                           IsVisible="{Binding IsManualSelection}" />
+                                <!-- A step without a result yet: "Not rolled yet.", "Rolling…" or why auto-follow left it unrolled. -->
+                                <TextBlock x:Name="NotRolledText" Text="{Binding NotRolledText}" Foreground="#777" FontStyle="Italic" Margin="0,0,0,4"
+                                           IsVisible="{Binding !HasOutcomes}" />
 
-                            <!-- Only for a step auto-follow opened: a compact note of where it came from (the parent's result is on the step above). -->
-                            <TextBlock Text="{Binding AutoFollowedFrom}" Foreground="#666" FontStyle="Italic"
-                                       TextWrapping="Wrap" Margin="0,0,0,2" IsVisible="{Binding IsAutoFollowed}" />
-                            <!-- Only for a step Back to the original table added. -->
-                            <TextBlock Text="Back to the original table" Foreground="#666" FontStyle="Italic"
-                                       TextWrapping="Wrap" Margin="0,0,0,2" IsVisible="{Binding IsReturn}" />
-                            <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding DiceInfo}" Foreground="#666" Margin="0,2,0,8" />
-                            <!-- The table's own description, when it has one: secondary, plain, wrapping. -->
-                            <TextBlock Text="{Binding Description}" Foreground="#666" TextWrapping="Wrap" Margin="0,0,0,8"
-                                       IsVisible="{Binding HasDescription}" />
-                            <!-- A Manual-selection table: a small hint that its result is meant to be chosen. Roll still works as always. -->
-                            <TextBlock Text="Manual-selection table: choose the result and enter it below."
-                                       Foreground="{DynamicResource WarningText}" TextWrapping="Wrap" Margin="0,0,0,8"
-                                       IsVisible="{Binding IsManualSelection}" />
-                            <TextBlock Text="Not rolled yet." Foreground="#888" FontStyle="Italic" Margin="0,0,0,4"
-                                       IsVisible="{Binding !HasOutcomes}" />
-
-                            <!-- Each roll is shown once, followed by the output of every result set. -->
-                            <ItemsControl ItemsSource="{Binding Outcomes}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Margin="0,0,0,10">
-                                            <!-- "Roll 2": only for the results of one Roll action that made several rolls, each kept separate. -->
-                                            <TextBlock Text="{Binding BatchLabel}" FontWeight="SemiBold" Foreground="#333" Margin="0,4,0,2"
-                                                       IsVisible="{Binding HasBatchLabel}" />
-                                            <TextBlock Text="{Binding Display}" FontSize="16" Foreground="#555" Margin="0,0,0,4" />
-                                            <!-- Only for a roll that used a situational modifier: how the final number was reached. -->
-                                            <TextBlock Text="{Binding Breakdown}" Foreground="#555" Margin="0,0,0,4"
-                                                       IsVisible="{Binding HasBreakdown}" />
-                                            <!-- Only for a roll the table's Clamp to Range looked up at a boundary: the number above stays
-                                                 what was calculated; this is the value the table was resolved with. -->
-                                            <TextBlock Text="{Binding ClampNote}" Foreground="#555" FontWeight="SemiBold" Margin="0,0,0,4"
-                                                       IsVisible="{Binding HasClampNote}" />
-                                            <!-- Only for a result that took rerolls: used Unique results came up first and were rolled again. -->
-                                            <TextBlock Text="{Binding RerollNote}" Foreground="#555" Margin="0,0,0,4"
-                                                       ToolTip.Tip="Used Unique results came up first, so the same dice were rolled again."
-                                                       IsVisible="{Binding HasRerollNote}" />
-                                            <ItemsControl ItemsSource="{Binding Lines}">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <StackPanel Margin="0,0,0,8">
-                                                            <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" Foreground="#555"
-                                                                       IsVisible="{Binding HasHeading}" />
-                                                            <TextBlock views:FormattedText.Segments="{Binding Segments}" FontSize="26" TextWrapping="Wrap"
-                                                                       Classes.problem="{Binding IsProblem}" />
-                                                            <!-- The text above with each rolled inline expression replaced in place by its latest value
-                                                                 ("You gain +3 Armor"). A transient, subordinate copy: the text above never changes. -->
-                                                            <TextBlock views:FormattedText.Segments="{Binding ResolvedSegments}"
-                                                                       FontSize="18" Foreground="#555" TextWrapping="Wrap" Margin="0,4,0,0"
-                                                                       IsVisible="{Binding ShowResolved}" />
-                                                            <!-- Dice expressions found inside the text above, offered as separate, user-triggered rolls. -->
-                                                            <ItemsControl ItemsSource="{Binding InlineActions}" Margin="0,4,0,0"
-                                                                          IsVisible="{Binding ShowInlineActions}">
-                                                                <ItemsControl.ItemsPanel>
-                                                                    <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                                                                </ItemsControl.ItemsPanel>
-                                                                <ItemsControl.ItemTemplate>
-                                                                    <DataTemplate>
-                                                                        <Button Content="{Binding RollLabel}" Command="{Binding RollCommand}"
-                                                                                Padding="10,3" Margin="0,2,8,0" VerticalAlignment="Center" />
-                                                                    </DataTemplate>
-                                                                </ItemsControl.ItemTemplate>
-                                                            </ItemsControl>
-                                                            <!-- A link is only ever followed by the user, and never rolls the destination. -->
-                                                            <Button Content="{Binding FollowLabel}" Command="{Binding FollowCommand}"
-                                                                    HorizontalAlignment="Left" Padding="14,5" Margin="0,4,0,0"
-                                                                    IsVisible="{Binding ShowFollow}" />
-                                                            <TextBlock Text="{Binding LinkedNote}" Foreground="#777" Margin="0,2,0,0"
-                                                                       IsVisible="{Binding ShowLinkedNote}" />
-                                                            <TextBlock Text="{Binding UnresolvedNote}" Foreground="{DynamicResource WarningText}" Margin="0,4,0,0" TextWrapping="Wrap"
-                                                                       IsVisible="{Binding ShowUnresolved}" />
-                                                            <TextBlock Text="⚠ The linked table no longer exists." Foreground="{DynamicResource WarningText}" Margin="0,4,0,0"
-                                                                       IsVisible="{Binding ShowMissing}" />
+                                <!-- The step's latest action: each roll once, with every result set's output. Result-set labels line up
+                                     across the whole action (one shared size scope per step). -->
+                                <ItemsControl x:Name="OutcomesList" ItemsSource="{Binding Outcomes}" Grid.IsSharedSizeScope="True" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,2,0,6">
+                                                <!-- One compact, wrapping line: "Roll 2 · Rolled 14 · entered · 11 +3 situational · Resolved as 6
+                                                     (clamped) · Rerolled 2×". Only the parts that apply are shown. -->
+                                                <Border x:Name="OutcomeMetadataBand" Classes="metaband" Classes.batch="{Binding HasBatchLabel}"
+                                                        Margin="0,0,0,2" CornerRadius="2">
+                                                    <WrapPanel x:Name="OutcomeMetadata">
+                                                        <StackPanel Orientation="Horizontal" IsVisible="{Binding HasBatchLabel}">
+                                                            <TextBlock x:Name="BatchLabelText" Classes="meta" Text="{Binding BatchLabel}" FontWeight="SemiBold" Foreground="#333" />
+                                                            <TextBlock Classes="metasep" Text="·" />
                                                         </StackPanel>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
+                                                        <TextBlock x:Name="RollDisplayText" Classes="meta" Text="{Binding Display}" />
+                                                        <StackPanel Orientation="Horizontal" IsVisible="{Binding Entered}">
+                                                            <TextBlock Classes="metasep" Text="·" />
+                                                            <TextBlock x:Name="EnteredText" Classes="meta" Text="entered" ToolTip.Tip="A result entered by hand, not rolled." />
+                                                        </StackPanel>
+                                                        <!-- Only for a roll that used a situational modifier: how the final number was reached. -->
+                                                        <StackPanel Orientation="Horizontal" IsVisible="{Binding HasBreakdown}">
+                                                            <TextBlock Classes="metasep" Text="·" />
+                                                            <TextBlock x:Name="BreakdownText" Classes="meta" Text="{Binding Breakdown}" />
+                                                        </StackPanel>
+                                                        <!-- Only for a roll the table's Clamp to Range looked up at a boundary. -->
+                                                        <StackPanel Orientation="Horizontal" IsVisible="{Binding HasClampNote}">
+                                                            <TextBlock Classes="metasep" Text="·" />
+                                                            <TextBlock x:Name="ClampNoteText" Classes="meta" Text="{Binding ClampNote}" FontWeight="SemiBold" />
+                                                        </StackPanel>
+                                                        <!-- Only for a result that took rerolls: used Unique results came up first and were rolled again. -->
+                                                        <StackPanel Orientation="Horizontal" IsVisible="{Binding HasRerollNote}">
+                                                            <TextBlock Classes="metasep" Text="·" />
+                                                            <TextBlock x:Name="RerollNoteText" Classes="meta" Text="{Binding RerollNote}"
+                                                                       ToolTip.Tip="Used Unique results came up first, so the same dice were rolled again." />
+                                                        </StackPanel>
+                                                    </WrapPanel>
+                                                </Border>
+                                                <ItemsControl ItemsSource="{Binding Lines}" Focusable="False">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <!-- Two columns: the result set's name beside its output. An unnamed set spans both. -->
+                                                            <Grid Margin="0,0,0,4">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="Auto" SharedSizeGroup="ResultSetLabel" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBlock x:Name="ResultSetLabel" Text="{Binding Heading, StringFormat='{}{0}:'}" FontSize="14" FontWeight="SemiBold" Foreground="#555"
+                                                                           MaxWidth="180" TextWrapping="Wrap" Margin="0,4,14,0" VerticalAlignment="Top"
+                                                                           IsVisible="{Binding HasHeading}" />
+                                                                <StackPanel Grid.Column="{Binding HasHeading, Converter={x:Static views:RollConverters.ColumnForHeading}}"
+                                                                            Grid.ColumnSpan="{Binding HasHeading, Converter={x:Static views:RollConverters.SpanForHeading}}">
+                                                                    <!-- The current step's results are the largest; an earlier step's are smaller. The second
+                                                                         ItemsControl up is the step's own OutcomesList, whose context is the step. -->
+                                                                    <TextBlock x:Name="ResultText" Classes="result" Classes.problem="{Binding IsProblem}"
+                                                                               Classes.earlier="{Binding !$parent[ItemsControl;1].DataContext.IsCurrent}"
+                                                                               views:FormattedText.Segments="{Binding Segments}" TextWrapping="Wrap" />
+                                                                    <!-- The text above with each rolled inline expression replaced in place by its latest value
+                                                                         ("You gain +3 Armor"). A transient, subordinate copy: the text above never changes. -->
+                                                                    <TextBlock x:Name="ResolvedInlineText" views:FormattedText.Segments="{Binding ResolvedSegments}"
+                                                                               FontSize="16" Foreground="#555" TextWrapping="Wrap" Margin="0,2,0,0"
+                                                                               IsVisible="{Binding ShowResolved}" />
+                                                                    <!-- Dice expressions found inside the text above, offered as separate, user-triggered rolls. -->
+                                                                    <ItemsControl ItemsSource="{Binding InlineActions}" Margin="0,2,0,0" Focusable="False"
+                                                                                  IsVisible="{Binding ShowInlineActions}">
+                                                                        <ItemsControl.ItemsPanel>
+                                                                            <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                                                        </ItemsControl.ItemsPanel>
+                                                                        <ItemsControl.ItemTemplate>
+                                                                            <DataTemplate>
+                                                                                <Button Content="{Binding RollLabel}" Command="{Binding RollCommand}"
+                                                                                        Padding="10,2" Margin="0,2,8,0" VerticalAlignment="Center" />
+                                                                            </DataTemplate>
+                                                                        </ItemsControl.ItemTemplate>
+                                                                    </ItemsControl>
+                                                                    <!-- A link is only ever followed by the user (or auto-follow), and Open never rolls the destination. -->
+                                                                    <Button Content="{Binding FollowLabel}" Command="{Binding FollowCommand}"
+                                                                            HorizontalAlignment="Left" Padding="12,3" Margin="0,4,0,0"
+                                                                            IsVisible="{Binding ShowFollow}" />
+                                                                    <!-- "→ Loot" where the sequence went; "→ Loot (not followed)" for a link it left. -->
+                                                                    <TextBlock x:Name="LinkedNoteText" Text="{Binding LinkedNote}" FontSize="13" Foreground="#666" Margin="0,2,0,0"
+                                                                               TextWrapping="Wrap" IsVisible="{Binding ShowLinkedNote}" />
+                                                                    <TextBlock Text="{Binding UnresolvedNote}" Foreground="{DynamicResource WarningText}" Margin="0,2,0,0" TextWrapping="Wrap"
+                                                                               IsVisible="{Binding ShowUnresolved}" />
+                                                                    <TextBlock Text="⚠ The linked table no longer exists." Foreground="{DynamicResource WarningText}" Margin="0,2,0,0"
+                                                                               TextWrapping="Wrap" IsVisible="{Binding ShowMissing}" />
+                                                                </StackPanel>
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <!-- Rolling always applies to the current (last) table in the trail. -->
-            <StackPanel x:Name="RollControls" Margin="0,6,0,0">
-                <!-- Only after a link was followed (by hand or by auto-follow): back to the table this screen was opened on, as a new
-                     step below. Earlier results stay; nothing is rolled; it never happens by itself. -->
-                <Button x:Name="ReturnToOriginalButton" Content="{Binding ReturnToOriginalLabel}" Command="{Binding ReturnToOriginalCommand}"
-                        HorizontalAlignment="Left" Padding="12,4" Margin="0,0,0,10"
-                        ToolTip.Tip="Make the table you started from the current table again. Earlier results stay where they are."
-                        IsVisible="{Binding ShowReturnToOriginal}" />
-                <WrapPanel Orientation="Horizontal">
-                    <!-- How many independent rolls one Roll makes: chosen by the person (1 by default), never read from a table's text.
-                         Manual entry is always one typed result and ignores it. -->
-                    <TextBlock Text="Rolls:" Foreground="#666" VerticalAlignment="Center" Margin="0,0,6,0" />
-                    <ComboBox x:Name="RollCountBox" ItemsSource="{Binding RollCountOptions}" SelectedItem="{Binding RollCount}" MinWidth="72"
-                              VerticalAlignment="Center" Margin="0,0,10,0" IsEnabled="{Binding IsRollCountEditable}"
-                              AutomationProperties.Name="Number of rolls" ToolTip.Tip="How many times Roll rolls this table (each result is kept separately)" />
-                    <Button x:Name="RollButton" Content="{Binding RollButtonLabel}" FontSize="18" Padding="32,8" Command="{Binding RollCommand}" />
-                    <!-- A temporary situational modifier for the next Roll only: added after the dice, then reset to 0. Not for d66,
-                         manual entry or inline rolls, and locked while a roll is in the air (that roll already took its value). -->
-                    <StackPanel Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Center" IsVisible="{Binding IsModifierAvailable}">
-                        <TextBlock Text="Modifier:" Foreground="#666" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <TextBox x:Name="ModifierBox" Width="70" Padding="4" VerticalContentAlignment="Center"
-                                 AutomationProperties.Name="Situational modifier"
-                                 ToolTip.Tip="Added to the next Roll only (for example +2 or -1), then reset to 0. Not used by a typed roll."
-                                 IsEnabled="{Binding IsModifierEditable}"
-                                 Text="{Binding ModifierText}">
-                            <TextBox.KeyBindings>
-                                <KeyBinding Gesture="Enter" Command="{Binding RollCommand}" />
-                            </TextBox.KeyBindings>
-                        </TextBox>
-                    </StackPanel>
-                    <!-- Shown only while a roll is in the air; the table result appears when it settles. -->
-                    <TextBlock x:Name="RollStatusText" Text="{Binding RollStatus}" AutomationProperties.AutomationId="RollStatus"
-                               FontSize="16" Foreground="#555" VerticalAlignment="Center" Margin="14,0,0,0" />
-                    <!-- Stop: only while something is under way (a roll, several rolls, an inline roll or an auto-follow chain). -->
-                    <Button x:Name="StopButton" Content="Stop" Padding="12,4" Margin="10,0,0,0" VerticalAlignment="Center" Command="{Binding StopCommand}"
-                            ToolTip.Tip="Stop the roll or auto-follow under way" IsVisible="{Binding IsRolling}" />
-                    <TextBlock Text="or enter a roll:" Foreground="#666" VerticalAlignment="Center" Margin="24,0,8,0" />
-                    <TextBox x:Name="ManualBox" Width="90" Padding="4" VerticalContentAlignment="Center" Text="{Binding ManualRollText}">
-                        <TextBox.KeyBindings>
-                            <KeyBinding Gesture="Enter" Command="{Binding ResolveManualCommand}" />
-                        </TextBox.KeyBindings>
-                    </TextBox>
-                    <Button Content="Resolve" Padding="14,6" Margin="8,0,0,0" Command="{Binding ResolveManualCommand}" />
-                </WrapPanel>
-                <!-- Only for a table with Unique rows: how many are used, and Reset (confirmed; the Unique setting itself is never changed here).
-                     Part of the Roll controls, so it stays in view after every roll. -->
-                <WrapPanel x:Name="UsedResultsBar" Margin="0,8,0,0" IsVisible="{Binding HasUniqueRows}">
-                    <TextBlock x:Name="UsedResultsSummaryText" Text="{Binding UsedResultsSummary}" Foreground="#555" VerticalAlignment="Center" Margin="0,0,10,0" />
-                    <Button x:Name="ResetUsedResultsButton" Content="Reset Used Results…" Padding="10,2" VerticalAlignment="Center"
-                            Command="{Binding ResetUsedResultsCommand}"
-                            ToolTip.Tip="Make every used Unique result of this table available to roll again. Which rows are Unique does not change." />
-                </WrapPanel>
-                <!-- The current table's own options, read-only: what Clamp actually does here and whether it is a Manual-selection table.
-                     They are changed only in Edit table (the tooltip says so). The two items wrap onto two lines in a narrow window. -->
-                <WrapPanel x:Name="TableOptionsBar" Margin="0,8,0,0" HorizontalAlignment="Left" Background="Transparent"
-                           ToolTip.Tip="{Binding TableOptionsToolTip}">
-                    <TextBlock x:Name="ClampStatusText" Text="{Binding ClampStatus}" Foreground="#666" Margin="0,0,16,0" />
-                    <TextBlock x:Name="ManualSelectionStatusText" Text="{Binding ManualSelectionStatus}" Foreground="#666" />
-                </WrapPanel>
-                <!-- One app-wide setting, remembered between sessions. Off is exactly the behavior Gidubba always had. -->
-                <CheckBox x:Name="AutoFollowBox" Content="Auto-follow linked tables" IsChecked="{Binding AutoFollow.IsOn}" Margin="0,8,0,0"
-                          HorizontalAlignment="Left"
-                          ToolTip.Tip="After a roll or a result you enter, open its one linked table and roll it, and so on. Manual-selection tables are opened but not rolled." />
-                <TextBlock x:Name="ModifierErrorText" Text="{Binding ModifierError}" Foreground="{DynamicResource ProblemText}" Margin="0,6,0,0"
-                           IsVisible="{Binding HasModifierError}" />
-                <TextBlock Text="{Binding Message}" Foreground="{DynamicResource ProblemText}" Margin="0,6,0,0" />
-            </StackPanel>
-
-            <WrapPanel Margin="0,24,0,6">
-                <TextBlock Text="{Binding Title, StringFormat='Table: {0}'}" FontWeight="SemiBold" Foreground="#555" VerticalAlignment="Center" Margin="0,0,16,0" />
+            <WrapPanel Margin="0,4,0,6">
+                <TextBlock x:Name="EntriesHeading" Text="Entries" FontWeight="SemiBold" Foreground="#555" VerticalAlignment="Center" Margin="0,0,16,0" />
                 <!-- Export…: one result set of this table, as plain text, Sojour rows, Foundry VTT JSON or Owlbear Rodeo Tables+ JSON, or the whole
                      table as a PUM Companion bundle. Read-only: rolls and results are untouched. -->
-                <ComboBox x:Name="CopyResultSetBox" ItemsSource="{Binding CopyResultSetNames}" SelectedIndex="{Binding CopyResultSetIndex}"
-                          MinWidth="120" Margin="0,0,6,0" VerticalAlignment="Center"
-                          AutomationProperties.Name="Result set to export" ToolTip.Tip="Which result set Export… copies or saves"
-                          IsVisible="{Binding ShowCopyResultSetChoice}" />
+                <StackPanel Orientation="Horizontal" IsVisible="{Binding ShowCopyResultSetChoice}">
+                    <Label x:Name="CopyResultSetLabel" Content="Result set to export" Target="{Binding #CopyResultSetBox}"
+                           Padding="0" Margin="0,0,6,0" VerticalAlignment="Center" />
+                    <ComboBox x:Name="CopyResultSetBox" ItemsSource="{Binding CopyResultSetNames}" SelectedIndex="{Binding CopyResultSetIndex}"
+                              MinWidth="120" Margin="0,0,6,0" VerticalAlignment="Center"
+                              AutomationProperties.Name="Result set to export" ToolTip.Tip="Which result set Export… copies or saves" />
+                </StackPanel>
                 <Button x:Name="ExportButton" Content="Export…" Padding="10,2" VerticalAlignment="Center" Click="OnExportClick"
                         ToolTip.Tip="Copy this table as plain text, as rows for a Sojour Lookup Table, or as JSON for Foundry VTT's Roll Table Importer or Owlbear Rodeo (Tables+), or save it for PUM Companion">
                     <Button.ContextMenu>

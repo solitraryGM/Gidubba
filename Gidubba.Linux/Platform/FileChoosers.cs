@@ -15,6 +15,9 @@ public static class SaveFileChooser
     /// <summary>The Save dialog for a .json file, titled and starting from the request. Null when cancelled.</summary>
     public static string? ChooseJson(SaveFileRequest request) => FileDialogs.Save(request, "JSON files", ".json");
 
+    /// <summary>The Save dialog for a Fantasy Grounds Unity module (.mod). Null when cancelled.</summary>
+    public static string? ChooseFguModule(SaveFileRequest request) => FileDialogs.Save(request, "Fantasy Grounds module", ".mod");
+
     /// <summary>The Save dialog for a PUM Companion bundle (.pumb). Null when cancelled.</summary>
     public static string? ChoosePumBundle(SaveFileRequest request) => FileDialogs.Save(request, "PUM Companion bundle", ".pumb");
 }

@@ -51,12 +51,53 @@
         <Style Selector="ListBox#TablesList ListBoxItem:selected TextBlock.rowfolder">
             <Setter Property="Foreground" Value="#666" />
         </Style>
+
+        <!-- The one main action on a screen (Paste Table…, Roll, Save): dark green, white text, a gold edge when focused. -->
+        <Style Selector="Button.primary">
+            <Setter Property="Background" Value="#234B39" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="BorderBrush" Value="#234B39" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="CornerRadius" Value="3" />
+        </Style>
+        <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#2E5E47" />
+            <Setter Property="BorderBrush" Value="#2E5E47" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#173A2A" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="Button.primary:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="#F4D98D" />
+        </Style>
+        <Style Selector="Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#E0E5E1" />
+            <Setter Property="BorderBrush" Value="#E0E5E1" />
+            <Setter Property="Foreground" Value="#505C54" />
+        </Style>
+        <!-- A flat heading with a chevron (Table Options, Complete Result), like the Windows build's, rather than a boxed Expander. -->
+        <Style Selector="ToggleButton.disclosure">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0,1" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="ToggleButton.disclosure:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.disclosure:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="ToggleButton.disclosure:checked /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{DynamicResource ButtonForeground}" />
+        </Style>
     </Window.Styles>
 
     <Window.DataTemplates>
         <DataTemplate DataType="vm:PasteViewModel"><views:PasteView /></DataTemplate>
         <DataTemplate DataType="vm:ReviewViewModel"><views:ReviewView /></DataTemplate>
-        <DataTemplate DataType="vm:RollViewModel"><views:RollView /></DataTemplate>
+        <DataTemplate DataType="vm:RollViewModel"><views:RollView Loaded="OnRollViewLoaded" Unloaded="OnRollViewUnloaded" /></DataTemplate>
     </Window.DataTemplates>
 
     <DockPanel>
@@ -89,31 +130,41 @@
             <!-- The whole left pane scrolls if the window is short, so nothing in it is ever out of reach. -->
             <ScrollViewer Grid.Column="0" x:Name="LeftScroll" Margin="12,12,0,12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel x:Name="LeftContent" Margin="0,0,12,0">
-                    <TextBlock Text="Collection" FontWeight="SemiBold" Margin="0,0,0,4" />
+                    <!-- Collection actions live in one menu; the new-collection box shows only for a first collection or New collection…. -->
+                    <DockPanel Margin="0,0,0,4">
+                        <Button x:Name="ManageCollectionButton" DockPanel.Dock="Right" Content="Manage collection ▾" Padding="6,2"
+                                AutomationProperties.Name="Manage collection" KeyDown="ManageCollection_KeyDown">
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuItem Header="New collection…" Click="NewCollection_Click"
+                                              ToolTip.Tip="Enter a name for a new collection" />
+                                    <MenuItem Header="Import collection…" Command="{Binding ImportCollectionCommand}"
+                                              ToolTip.Tip="Add a collection from a .tfcollection file (existing collections are not changed)" />
+                                    <Separator />
+                                    <MenuItem Header="Export collection…" Command="{Binding ExportCollectionCommand}"
+                                              ToolTip.Tip="Save the selected collection as a file another copy of Gidubba can import" />
+                                    <MenuItem Header="Export to PUM Companion…" Command="{Binding ExportPumCommand}"
+                                              ToolTip.Tip="Save the selected collection as a .pumb file to import into PUM Companion" />
+                                    <MenuItem Header="Export to Fantasy Grounds Unity…" Command="{Binding ExportFguCommand}"
+                                              ToolTip.Tip="Save the selected collection as a Fantasy Grounds Unity module (.mod) of read-only tables" />
+                                    <Separator />
+                                    <MenuItem Header="Delete collection…" Command="{Binding DeleteCollectionCommand}"
+                                              ToolTip.Tip="Delete the selected collection and every table in it" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                        <TextBlock Text="Collection" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </DockPanel>
                     <ComboBox x:Name="CollectionBox" ItemsSource="{Binding Collections}" SelectedItem="{Binding SelectedCollection}"
-                              HorizontalAlignment="Stretch" Margin="0,0,0,6">
+                              HorizontalAlignment="Stretch" Margin="0,0,0,8">
                         <ComboBox.ItemTemplate>
                             <DataTemplate><TextBlock Text="{Binding Name}" /></DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <!-- Acting on the selected collection: save it as a .tfcollection file, or delete it with everything in it. -->
-                    <UniformGrid x:Name="CollectionActions" Rows="1" Columns="2" Margin="0,0,0,6">
-                        <Button x:Name="ExportCollectionButton" Content="Export Collection…" Margin="0,0,3,0" Padding="4,2"
-                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                Command="{Binding ExportCollectionCommand}"
-                                ToolTip.Tip="Save the selected collection as a file another copy of Gidubba can import" />
-                        <Button x:Name="DeleteCollectionButton" Content="Delete Collection…" Margin="3,0,0,0" Padding="4,2"
-                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                Command="{Binding DeleteCollectionCommand}"
-                                ToolTip.Tip="Delete the selected collection and every table in it" />
-                    </UniformGrid>
-                    <!-- The selected collection as a .pumb bundle for PUM Companion, after a review. -->
-                    <Button x:Name="ExportPumButton" Content="Export to PUM Companion…" Padding="4,2" Margin="0,0,0,6"
-                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                            Command="{Binding ExportPumCommand}"
-                            ToolTip.Tip="Save the selected collection as a .pumb file to import into PUM Companion" />
-                    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,6">
-                        <TextBox x:Name="NewCollectionBox" Text="{Binding NewCollectionName}"
+                    <!-- Shown when there is no collection yet, or after New collection… (see MainWindow.UpdateNewCollectionEditor). -->
+                    <Grid x:Name="NewCollectionEditor" ColumnDefinitions="*,Auto" Margin="0,0,0,8" IsVisible="False">
+                        <TextBox x:Name="NewCollectionBox" Text="{Binding NewCollectionName}" Watermark="New collection name"
+                                 AutomationProperties.Name="New collection name" KeyDown="NewCollectionBox_KeyDown"
                                  ToolTip.Tip="Name for a new collection (press Enter to create it)">
                             <TextBox.KeyBindings>
                                 <KeyBinding Gesture="Enter" Command="{Binding CreateCollectionCommand}" />
@@ -122,18 +173,14 @@
                         <Button Grid.Column="1" Content="New collection" Margin="6,0,0,0" Padding="8,2" VerticalAlignment="Stretch"
                                 VerticalContentAlignment="Center" Command="{Binding CreateCollectionCommand}" />
                     </Grid>
-                    <!-- The other way to get a new collection: from a .tfcollection file. Existing collections are never changed. -->
-                    <Button x:Name="ImportCollectionButton" Content="Import Collection…" HorizontalAlignment="Left" Padding="8,2" Margin="0,0,0,16"
-                            Command="{Binding ImportCollectionCommand}"
-                            ToolTip.Tip="Add a collection from a .tfcollection file (existing collections are not changed)" />
 
-                    <Button x:Name="PasteTableButton" Content="Paste Table…" Padding="8,6" Margin="0,0,0,16"
+                    <Button x:Name="PasteTableButton" Content="Paste Table…" Classes="primary" Margin="0,0,0,12"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                             Command="{Binding PasteTableCommand}" />
 
                     <!-- Which dice roll the tables. Built-in is the default and needs nothing; dddice shows real 3D dice (in their own
                          window) and needs the internet. Kept above the folder and table lists so it is always in view without scrolling. -->
-                    <StackPanel x:Name="DiceChoice" Margin="0,0,0,16" DataContext="{Binding DiceProviders}"
+                    <StackPanel x:Name="DiceChoice" Margin="0,0,0,12" DataContext="{Binding DiceProviders}"
                                 IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
                         <TextBlock Text="Dice" FontWeight="SemiBold" Margin="0,0,0,2" />
                         <RadioButton x:Name="BuiltInRadio" GroupName="DiceProvider" Content="Built-in" Margin="0,2,0,0"
@@ -161,8 +208,9 @@
                             <DataTemplate><TextBlock Text="{Binding Name}" /></DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
-                    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,4">
-                        <TextBox x:Name="NewFolderBox" Text="{Binding NewFolderName}"
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                        <TextBox x:Name="NewFolderBox" Text="{Binding NewFolderName}" Watermark="New folder name"
+                                 AutomationProperties.Name="New folder name"
                                  ToolTip.Tip="Name for a new folder in this collection (press Enter to create it)">
                             <TextBox.KeyBindings>
                                 <KeyBinding Gesture="Enter" Command="{Binding NewFolderCommand}" />
@@ -171,7 +219,7 @@
                         <Button Grid.Column="1" Content="New folder" Margin="6,0,0,0" Padding="8,2" VerticalAlignment="Stretch"
                                 VerticalContentAlignment="Center" Command="{Binding NewFolderCommand}" />
                     </Grid>
-                    <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,16" IsVisible="{Binding IsRealFolderSelected}">
+                    <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,8" IsVisible="{Binding IsRealFolderSelected}">
                         <TextBox x:Name="RenameFolderBox" Text="{Binding RenameFolderName}"
                                  ToolTip.Tip="Rename the selected folder (press Enter to apply)">
                             <TextBox.KeyBindings>
@@ -185,7 +233,8 @@
                     </Grid>
 
                     <TextBlock Text="Tables" FontWeight="SemiBold" Margin="0,0,0,4" />
-                    <TextBox x:Name="TableFilterBox" Margin="0,0,0,6" Text="{Binding TableFilter}"
+                    <TextBox x:Name="TableFilterBox" Margin="0,0,0,6" Text="{Binding TableFilter}" Watermark="Search tables"
+                             AutomationProperties.Name="Search tables"
                              ToolTip.Tip="Filter tables by name. Enter opens the first match; Escape clears.">
                         <TextBox.KeyBindings>
                             <KeyBinding Gesture="Enter" Command="{Binding OpenFirstMatchCommand}" />
@@ -234,9 +283,15 @@
               <Grid RowDefinitions="Auto,*">
                 <!-- While dddice is chosen: its status, and the way back to its dice window (the dice tumble in their own window on
                      Linux, not in this one). On a failure: Use Built-in Dice, Account… (for an account problem) and Try again. -->
-                <Border x:Name="DicePanel" Grid.Row="0" Background="#FF17281D" DataContext="{Binding DiceProviders}"
-                        IsVisible="{Binding ShowDicePanel, FallbackValue=False}">
-                    <Grid ColumnDefinitions="*,Auto" MinHeight="34">
+                <Border x:Name="DicePanel" Grid.Row="0" Background="#FF17281D">
+                    <!-- Hidden while pasting or editing a table, as on Windows, so the editor has the room. -->
+                    <Border.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                            <Binding Path="DiceProviders.ShowDicePanel" FallbackValue="False" />
+                            <Binding Path="!IsTableWorkspace" />
+                        </MultiBinding>
+                    </Border.IsVisible>
+                    <Grid ColumnDefinitions="*,Auto" MinHeight="34" DataContext="{Binding DiceProviders}">
                         <TextBlock x:Name="DiceStatusText" Text="{Binding Message}" Foreground="#FFE8F5EA" Margin="12,7" TextWrapping="Wrap"
                                    VerticalAlignment="Center" />
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,4,8,4" Spacing="6">
@@ -252,8 +307,8 @@
                     </Grid>
                 </Border>
 
-                <!-- The current screen, with the Recent Rolls panel at its foot. The panel's list never takes more than 40% of
-                     this area (see MainWindow.OnLayoutUpdated), so the Roll screen above stays usable. -->
+                <!-- The current screen, with the Recent Rolls panel at its foot. Recent Rolls uses the space left after the Roll screen's
+                     preferred height (see MainWindow.FitRecentRolls). -->
                 <Grid x:Name="MainArea" Grid.Row="1" RowDefinitions="*,Auto">
                     <Grid>
                         <ContentControl Content="{Binding Current}" IsTabStop="False" />
@@ -262,7 +317,7 @@
                                    IsVisible="{Binding Current, Converter={x:Static ObjectConverters.IsNull}}" />
                     </Grid>
 
-                    <!-- Recent rolls: the last 10 rolls anywhere, newest first. Closed at start; open or closed stays as left for the
+                    <!-- Recent rolls: newest first across collections. Closed at start; open or closed stays as left for the
                          session. Hover for the full snapshot; clicking reopens the table. -->
                     <Expander x:Name="RecentRollsPanel" Grid.Row="1" IsExpanded="{Binding IsRecentRollsExpanded}" Padding="16,0,16,6"
                               HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
