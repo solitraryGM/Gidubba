@@ -138,13 +138,25 @@ only the current result with programs on this computer (address `127.0.0.1`); it
 
 ## Feedback and bug reports
 
-Please report problems and ideas on **[GitHub Issues](https://github.com/Gwydione/Gidubba/issues)**. It helps to include:
+**Windows:** please report problems and ideas on **[GitHub Issues](https://github.com/Gwydione/Gidubba/issues)**.
+
+**Linux:** problems with the Linux build go to the Linux port's
+**[GitHub Issues](https://github.com/solitraryGM/Gidubba/issues)**. If the same thing happens on Windows too, it
+belongs with the Windows reports above.
+
+It helps to include:
 
 - your Gidubba version (bottom right of the window, or **About**);
-- your Windows version;
+- on Windows, your Windows version;
+- on Linux:
+  - your distribution and its version (the `PRETTY_NAME` line from `cat /etc/os-release`);
+  - your desktop or window manager (GNOME, KDE Plasma, i3…), and whether it runs on X11 or Wayland
+    (`echo $XDG_SESSION_TYPE`);
+  - how you installed Gidubba: the release download (`.tar.gz`), `./gidubba-linux.sh install`, or run from source;
+  - for dddice problems, your WebKitGTK 6.0 package and version;
 - what you were trying to do, and what happened instead;
 - for table-reading problems, the table text you pasted (or a screenshot of it);
-- the exact error message, if there was one.
+- the exact error message, if there was one (on Linux, also any output in the terminal if you started Gidubba from one).
 
 **Never post dddice tokens, `dddice-account.json`, or any account credentials.**
 
