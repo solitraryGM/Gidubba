@@ -35,6 +35,10 @@
     <Copyright>$([System.Text.RegularExpressions.Regex]::Match($(_WinProj), '(?&lt;=&lt;Copyright&gt;)\s*[^&lt;]+?(?=\s*&lt;/Copyright&gt;)').Value.Trim())</Copyright>
     <Description>$([System.Text.RegularExpressions.Regex]::Match($(_WinProj), '(?&lt;=&lt;Description&gt;)\s*[^&lt;]+?(?=\s*&lt;/Description&gt;)').Value.Trim())</Description>
     <Version Condition="'$(Version)' == ''">0.0.0</Version>
+    <!-- A Linux-only release of the same upstream version (a packaging or documentation fix) adds a fourth number:
+         1.7.0 with LinuxRevision 1 is 1.7.0.1. Clear it again when merging a new upstream release. -->
+    <LinuxRevision>1</LinuxRevision>
+    <Version Condition="'$(LinuxRevision)' != ''">$(Version).$(LinuxRevision)</Version>
     <Product Condition="'$(Product)' == ''">Gidubba</Product>
     <AssemblyTitle Condition="'$(AssemblyTitle)' == ''">Gidubba</AssemblyTitle>
     <Company Condition="'$(Company)' == ''">RPG Frequencies</Company>

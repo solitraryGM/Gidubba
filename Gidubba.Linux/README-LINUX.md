@@ -16,6 +16,8 @@ Requires the .NET 10 SDK. From the top of the repository (the folder above this 
 
 Plain `dotnet` works too: `dotnet run --project Gidubba.Linux` from the top, or `dotnet run` inside this folder.
 The version shown in the app is read from `../TableForge/TableForge.csproj`, so it always matches the Windows release.
+A Linux-only release of the same version (a packaging or documentation fix) sets `LinuxRevision` in
+`Gidubba.Linux.csproj`, which adds a fourth number (1.7.0.1); clear it when merging the next upstream release.
 
 ## Status
 Builds cleanly and starts on Arch (.NET 10 SDK, Avalonia 11.3). dddice guest rolls have been checked end to end
