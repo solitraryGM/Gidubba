@@ -29,7 +29,8 @@ public partial class ReviewView : UserControl
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (Keyboard.Modifiers != ModifierKeys.Control) return;
-        if (FormattingKey(e.Key) is not { } action || !IsResultTextBox(Keyboard.FocusedElement)) return;
+        if (Keyboard.FocusedElement is not TextBox { IsReadOnly: false } box || !IsResultTextBox(box)
+            || FormattingKey(e.Key) is not { } action) return;
         e.Handled = true;
         ApplyFormatting(action);
     }
@@ -47,13 +48,52 @@ public partial class ReviewView : UserControl
     private void OnItalicClick(object sender, RoutedEventArgs e) => ApplyFormatting(FormattingAction.Italic);
     private void OnClearFormattingClick(object sender, RoutedEventArgs e) => ApplyFormatting(FormattingAction.Clear);
 
+    private void OnEditorMenuClick(object sender, RoutedEventArgs e) => OpenEditorMenu((Button)sender);
+
+    private void OnEditorMenuKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Down) return;
+        OpenEditorMenu((Button)sender);
+        e.Handled = true;
+    }
+
+    private static void OpenEditorMenu(Button button)
+    {
+        var menu = button.ContextMenu;
+        menu.PlacementTarget = button;
+        menu.IsOpen = true;
+    }
+
+    private void OnResultSetMenuOpened(object sender, RoutedEventArgs e)
+    {
+        var delete = DeleteResultSetMenu;
+        delete.Items.Clear();
+        if (DataContext is not ReviewViewModel { IsReviewEditable: true } vm) return;
+        foreach (var set in vm.ResultSets)
+        {
+            delete.Items.Add(new MenuItem
+            {
+                Header = set.QualifiedName,
+                Command = vm.DeleteResultSetCommand,
+                CommandParameter = set,
+            });
+        }
+        delete.IsEnabled = vm.ResultSets.Count > 1;
+    }
+
+    private void OnEditorSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // Leave room for the name, heading and at least one result row when the paste panel is open.
+        PasteRowsScroller.MaxHeight = Math.Max(40, e.NewSize.Height - 90);
+    }
+
     /// <summary>
     /// Formats the selection in the result text box that has keyboard focus. The buttons cannot take focus, so after a click
     /// that is still the box the person was selecting in, with its selection untouched.
     /// </summary>
     public void ApplyFormatting(FormattingAction action)
     {
-        if (DataContext is not ReviewViewModel vm) return;
+        if (DataContext is not ReviewViewModel { IsReviewEditable: true } vm) return;
         var box = Keyboard.FocusedElement as TextBox;
         if (!IsResultTextBox(box)) box = null;
         vm.ApplyFormatting(box?.DataContext as EntryRowViewModel, box?.SelectionStart ?? 0, box?.SelectionLength ?? 0, action);
@@ -94,6 +134,9 @@ public partial class ReviewView : UserControl
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
+        // A resize sets a local width. Clear it if this view is reused for a draft without source text.
+        if (e.NewValue is not ReviewViewModel { HasSourceText: true })
+            SourceColumn.ClearValue(ColumnDefinition.WidthProperty);
         if (e.OldValue is INotifyPropertyChanged old) old.PropertyChanged -= OnViewModelChanged;
         if (e.NewValue is INotifyPropertyChanged now) now.PropertyChanged += OnViewModelChanged;
     }
@@ -111,9 +154,21 @@ public partial class ReviewView : UserControl
         if (e.PropertyName == nameof(ReviewViewModel.SelectedRow) && vm.SelectedRow is { } row)
             HighlightSourceLines(row.SourceLineStart, row.SourceLineEnd);
 
+        // Applying rows may switch the editor layout and disable the now-empty paste action.
+        if (e.PropertyName == nameof(ReviewViewModel.IsAligned)
+            && FocusManager.GetFocusedElement(FocusManager.GetFocusScope(this)) is DependencyObject focused
+            && PasteRowsScroller.IsAncestorOf(focused))
+            PasteRowsBox.Focus();
+
         // Opening the paste area puts the cursor in it; closing it (button or Escape) puts focus back where it came from.
         if (e.PropertyName == nameof(ReviewViewModel.IsPasteRowsOpen))
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => (vm.IsPasteRowsOpen ? (Control)PasteRowsBox : PasteRowsToggle).Focus());
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            {
+                if (!ReferenceEquals(DataContext, vm)) return;
+                Control target = !vm.IsPasteRowsOpen ? PasteRowsToggle
+                    : vm.NeedsPasteDestination ? PasteDestinationBox : PasteRowsBox;
+                target.Focus();
+            });
     }
 
     /// <summary>Selects whole lines (one-based, inclusive) in the read-only original text.</summary>

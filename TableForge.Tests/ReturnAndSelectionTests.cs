@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using TableForge.Data;
 using TableForge.Dice;
@@ -125,9 +126,18 @@ public class ReturnAndSelectionTests
         Assert.False(session.ShowReturnToOriginal);
         Assert.False(session.Steps[0].Outcomes[0].Lines[0].IsActive);       // the earlier link is spent, as after any move
 
-        session.RollCommand.Execute(null);                                  // rolling the original again goes on as usual
-        Assert.Equal(["A 1", "B 4", "A 1"], Shown(session));
+        session.ManualRollText = "not a roll";
+        session.ResolveManualCommand.Execute(null);
+        Assert.Equal(["A 1", "B 4"], Shown(session));
         Assert.Equal(3, session.Steps.Count);
+        Assert.NotEmpty(session.Message);
+
+        session.RollCommand.Execute(null);                                  // first accepted roll starts the new sequence
+        Assert.Equal(["A 1"], Shown(session));
+        Assert.Same(back, Assert.Single(session.Steps));
+        Assert.True(back.IsFirst);
+        Assert.False(back.IsReturn);
+        Assert.Equal(3, history.Count);
     }
 
     [Fact]
@@ -613,13 +623,38 @@ public class ReturnAndSelectionViewTests
             Assert.Equal(3, session.Steps.Count);
             Assert.Equal("Scavenging", ((TableSummary)list.SelectedItem).Name);
             Assert.False(ui.HasVisibleButton("← Back to Scavenging"));
-            Assert.Equal(["Scavenging", "Scavenged Items", "Scavenging"], ui.Texts().Where(t => t.FontSize == 24).Select(t => t.Text).ToArray());
-            Assert.Equal(["1x Scavenged Item", "D4 rations"], ui.Texts().Where(t => t.FontSize == 26).Select(t => t.Text).ToArray());
+            Assert.Equal(["Scavenging", "Scavenged Items", "Scavenging"], ui.Texts().Where(t => t.Name == "StepTitleText").Select(t => t.Text).ToArray());
+            Assert.Equal(["1x Scavenged Item", "D4 rations"], ui.Texts().Where(t => t.Name == "ResultText").Select(t => t.Text).ToArray());
             Assert.Contains(ui.Texts(), t => t.Name == "ReturnedText");
             Assert.Equal(2, ui.Dice.Calls);
 
             ui.Click("Edit table");
             Assert.Equal("Scavenging", ((ReviewViewModel)ui.Main.Current!).TableName);
+        });
+    }
+
+    [Fact]
+    public void A_successful_manual_resolution_after_Back_keeps_focus_in_the_entry_box()
+    {
+        Sta.Run(() =>
+        {
+            using var ui = new UiHarness(6, (db, c) => Fixtures.SeedScavenging(db, c.Id));
+            ui.SelectTable("Scavenging");
+            ui.Click("Roll");
+            ui.Click("Open Scavenged Items");
+            ui.Click("Roll");
+            ui.Click("← Back to Scavenging");
+
+            var session = Assert.IsType<RollViewModel>(ui.Main.Current);
+            var returned = session.Current;
+            var manual = ui.One<TextBox>(t => t.Name == "ManualBox");
+            manual.Text = "3";
+            manual.Focus();
+            ui.Press(manual, Key.Enter, until: () => session.RollDisplay == "Rolled 3");
+
+            Assert.Same(returned, Assert.Single(session.Steps));
+            Assert.True(Assert.Single(returned.Outcomes).Entered);
+            Assert.Same(manual, ui.Focused);
         });
     }
 
@@ -687,7 +722,7 @@ public class ReturnAndSelectionViewTests
             var bar = ui.One<WrapPanel>(p => p.Name == "UsedResultsBar");
             var controls = ui.One<StackPanel>(p => p.Name == "RollControls");
             Assert.True(bar.IsVisible);
-            Assert.Same(controls, VisualTreeHelper.GetParent(bar));
+            Assert.True(controls.IsAncestorOf(bar));
             Assert.True(BoundsIn(bar, ui.Window).Top > BoundsIn(ui.One<Button>(b => b.Name == "RollButton"), ui.Window).Bottom);
             Assert.Contains(ui.Texts(), t => t.Text == "Unique results: 1 of 4 used");
             Assert.True(ui.One<Button>(b => b.Name == "ResetUsedResultsButton").IsEnabled);
@@ -715,65 +750,60 @@ public class ReturnAndSelectionViewTests
             void AboveRows(string rowsList)
             {
                 var rows = BoundsIn(ui.All<ItemsControl>().Single(i => i.Name == rowsList && i.IsVisible), ui.Window);
-                foreach (var name in new[] { "Mark All Unique", "Clear Unique" })
-                    Assert.True(BoundsIn(ui.One<Button>(b => b.IsVisible && b.Content as string == name), ui.Window).Bottom <= rows.Top,
-                        $"'{name}' should be above {rowsList}");
-                AfterClearFormatting(ui);
+                var menu = ui.One<Button>(b => b.Name == "UniqueMenuButton");
+                Assert.True(BoundsIn(menu, ui.Window).Bottom <= rows.Top);
             }
 
             Assert.True(review.IsAligned);
             AboveRows("AlignedRowsList");
-            ui.Click("Mark All Unique");
+            ui.ChooseEditorAction("Unique ▾", "Mark All Unique in every set");
             Assert.All(review.ResultSets.SelectMany(s => s.Rows), r => Assert.True(r.IsUnique));     // every set, as before
 
             review.ResultSets[0].Rows[0].RangeText = "1-2";                                         // no longer aligned
             ui.Layout();
             Assert.False(review.IsAligned);
             AboveRows("RowsList");
-            ui.Click("Clear Unique");
+            ui.ChooseEditorAction("Unique ▾", "Clear Unique in this set");
             Assert.All(review.SelectedResultSet.Rows, r => Assert.False(r.IsUnique));                // just this set, as before
             Assert.Contains(review.ResultSets.Where(s => s != review.SelectedResultSet).SelectMany(s => s.Rows), r => r.IsUnique);
         });
     }
 
-    /// <summary>
-    /// The Unique group comes right after Clear Formatting on the formatting toolbar, a little apart, and fits inside the editor pane:
-    /// on the same line when there is room, otherwise wrapped onto the next line rather than clipped. Returns whether it shared the line.
-    /// </summary>
-    private static bool AfterClearFormatting(UiHarness ui)
-    {
-        var clear = BoundsIn(ui.One<Button>(b => b.Name == "ClearFormattingButton"), ui.Window);
-        var group = ui.One<StackPanel>(p => p.Name == "UniqueBulkBar");
-        var bar = ui.One<WrapPanel>(p => p.Name == "FormattingBar");
-        var groupBounds = BoundsIn(group, ui.Window);
-        var barBounds = BoundsIn(bar, ui.Window);
-        var pane = BoundsIn((FrameworkElement)VisualTreeHelper.GetParent(bar), ui.Window);
-        Assert.Same(bar, VisualTreeHelper.GetParent(group));
-        Assert.Equal(bar.Children.IndexOf(ui.One<Button>(b => b.Name == "ClearFormattingButton")) + 1, bar.Children.IndexOf(group));
-        var sameLine = groupBounds.Top < clear.Bottom;
-        if (sameLine) Assert.InRange(groupBounds.Left - clear.Right, 8, 30);
-        else Assert.InRange(groupBounds.Left - barBounds.Left, 0, 30);
-        foreach (var button in ui.All<Button>().Where(b => b.IsVisible && group.IsAncestorOf(b)))
-            Assert.True(BoundsIn(button, ui.Window).Right <= pane.Right + 1, $"'{button.Content}' is clipped by the editor pane: {BoundsIn(button, ui.Window)} vs {pane}");
-        return sameLine;
-    }
-
     [Theory]
-    [InlineData(1000, 640, false)]
-    [InlineData(1366, 768, true)]
-    [InlineData(1920, 1080, true)]
-    public void The_Unique_group_follows_Clear_Formatting_and_is_never_clipped(int width, int height, bool sameLine)
+    [InlineData(1000, 640)]
+    [InlineData(1180, 870)]
+    public void Editing_toolbar_controls_fit_and_menus_are_keyboard_reachable(int width, int height)
     {
         Sta.Run(() =>
         {
             using var ui = new UiHarness(1, (db, c) => db.SaveTable(Fixtures.ScavengedItems(c.Id)));
             ui.Window.Width = width;
             ui.Window.Height = height;
-            ui.Layout();
             ui.SelectTable("Scavenged Items");
             ui.Click("Edit table");
-            ui.Layout();
-            Assert.Equal(sameLine, AfterClearFormatting(ui));
+            var bar = ui.One<WrapPanel>(p => p.Name == "FormattingBar");
+            var editor = ui.One<TableForge.Views.ReviewView>(_ => true);
+            var bounds = BoundsIn(editor, ui.Window);
+            foreach (var button in ui.All<Button>().Where(b => b.IsVisible && bar.IsAncestorOf(b)))
+            {
+                var item = BoundsIn(button, ui.Window);
+                Assert.True(item.Left >= bounds.Left - 1 && item.Top >= bounds.Top - 1
+                    && item.Right <= bounds.Right + 1 && item.Right <= ui.Window.ActualWidth + 1
+                    && item.Bottom <= bounds.Bottom + 1 && item.Bottom <= ui.Window.ActualHeight + 1,
+                    $"{button.Content} is outside the available editor bounds: {item} in {bounds}.");
+            }
+
+            var cleanup = ui.One<Button>(b => b.Name == "CleanupMenuButton");
+            Assert.True(cleanup.IsTabStop && cleanup.Focusable);
+            cleanup.Focus();
+            ui.Press(cleanup, Key.Down, until: () => cleanup.ContextMenu.IsOpen);
+            Assert.True(cleanup.ContextMenu.IsOpen);
+            var menu = cleanup.ContextMenu.Items.OfType<MenuItem>().ToArray();
+            Assert.Equal("Ctrl+J", menu.Single(i => Equals(i.Header, "Join With Previous Row")).InputGestureText);
+            Assert.False(menu.Single(i => Equals(i.Header, "Undo Last Cleanup")).IsEnabled);
+            ui.Press(cleanup.ContextMenu, Key.Escape, until: () => !cleanup.ContextMenu.IsOpen);
+            Assert.False(cleanup.ContextMenu.IsOpen);
+            Assert.Same(cleanup, ui.Focused);
         });
     }
 }

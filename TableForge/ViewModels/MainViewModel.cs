@@ -4,6 +4,7 @@ using TableForge.Data;
 using TableForge.Dice;
 using TableForge.Domain;
 using TableForge.Export;
+using TableForge.Export.Fgu;
 using TableForge.Export.Pum;
 using TableForge.Import;
 using TableForge.Portable;
@@ -67,6 +68,8 @@ public sealed class MainViewModel : ObservableObject
     private readonly AppDatabase _db;
     private readonly IDiceProvider _dice;
     private readonly Func<string, string, bool> _confirm;
+    private readonly Func<bool> _confirmDiscard;
+    private readonly Func<string, string, bool> _confirmDiscardingDelete;
     private readonly Action<string>? _copyText;
     private readonly Func<SaveFileRequest, string?>? _chooseSaveFile;
     private readonly OverlayPublisher? _overlay;
@@ -80,6 +83,9 @@ public sealed class MainViewModel : ObservableObject
     private readonly Action<string>? _showMessage;
     private readonly Func<PumExportReviewViewModel, bool>? _reviewPumExport;
     private readonly Func<SaveFileRequest, string?> _choosePumFile;
+    private readonly Func<FguExportReviewViewModel, bool>? _reviewFguExport;
+    private readonly Func<SaveFileRequest, string?> _chooseFguFile;
+    private readonly FguExportSettingsStore? _fguSettings;
     private readonly Func<DateTime> _now;
     private List<TableSummary> _allTables = [];
     private Collection? _selectedCollection;
@@ -87,6 +93,7 @@ public sealed class MainViewModel : ObservableObject
     private TableSummary? _highlightedTable;
     private FolderNavItem? _selectedFolderNav;
     private string _newCollectionName = "";
+    private bool _isNewCollectionEditorOpen;
     private string _newFolderName = "";
     private string _renameFolderName = "";
     private string _tableFilter = "";
@@ -114,17 +121,25 @@ public sealed class MainViewModel : ObservableObject
     /// <param name="now">The time stored in a PUM bundle's files. Null means the local time now.</param>
     /// <param name="autoFollow">Auto-follow linked tables, shared by every Roll screen this opens. Null means off, not remembered.</param>
     /// <param name="openWebPage">Opens a web page in the person's own browser (Help &amp; Tips). Null hides the command.</param>
+    /// <param name="reviewFguExport">Shows the review before a Fantasy Grounds Unity module is saved; true means Save Module…. Null, or no
+    /// <paramref name="fguSettings"/>, disables Export to Fantasy Grounds Unity.</param>
+    /// <param name="chooseFguFile">Asks where to save an FGU module (.mod). Null means the Windows Save dialog.</param>
+    /// <param name="fguSettings">Where each Collection's FGU export settings (its module name above all) are remembered.</param>
     public MainViewModel(AppDatabase db, IDiceProvider dice, Func<string, string, bool>? confirm = null, Action<string>? copyText = null,
         string? dataFolder = null, Action<string>? openFolder = null, Action? showAbout = null, Func<SaveFileRequest, string?>? chooseSaveFile = null,
         Func<SaveFileRequest, string?>? chooseCollectionFile = null, Func<string?>? chooseImportFile = null, Func<string, bool>? confirmImport = null,
         Action<string>? showMessage = null, OverlayPublisher? overlay = null, Action? showStreamingOverlay = null,
         Func<PumExportReviewViewModel, bool>? reviewPumExport = null, Func<SaveFileRequest, string?>? choosePumFile = null, Func<DateTime>? now = null,
-        AutoFollowSetting? autoFollow = null, Action<string>? openWebPage = null)
+        AutoFollowSetting? autoFollow = null, Action<string>? openWebPage = null, Func<FguExportReviewViewModel, bool>? reviewFguExport = null,
+        Func<SaveFileRequest, string?>? chooseFguFile = null, FguExportSettingsStore? fguSettings = null,
+        Func<bool>? confirmDiscard = null, Func<string, string, bool>? confirmDiscardingDelete = null)
     {
         AutoFollow = autoFollow ?? new AutoFollowSetting();
         _db = db;
         _dice = dice;
         _confirm = confirm ?? ((_, _) => false);
+        _confirmDiscard = confirmDiscard ?? (() => false);
+        _confirmDiscardingDelete = confirmDiscardingDelete ?? _confirm;
         _copyText = copyText;
         _chooseSaveFile = chooseSaveFile;
         _overlay = overlay;
@@ -139,6 +154,9 @@ public sealed class MainViewModel : ObservableObject
         _showMessage = showMessage;
         _reviewPumExport = reviewPumExport;
         _choosePumFile = choosePumFile ?? SaveFileChooser.ChoosePumBundle;
+        _reviewFguExport = reviewFguExport;
+        _chooseFguFile = chooseFguFile ?? SaveFileChooser.ChooseFguModule;
+        _fguSettings = fguSettings;
         _now = now ?? (() => DateTime.Now);
         AboutCommand = new RelayCommand(() => _showAbout?.Invoke(), () => _showAbout is not null);
         HelpCommand = new RelayCommand(() => _openWebPage?.Invoke(HelpUrl), () => _openWebPage is not null);
@@ -150,6 +168,8 @@ public sealed class MainViewModel : ObservableObject
         CreateCollectionCommand = new RelayCommand(() => Try("create the collection", CreateCollection), () => !string.IsNullOrWhiteSpace(NewCollectionName));
         ExportCollectionCommand = new RelayCommand(() => Try("export the collection", ExportCollection), () => SelectedCollection is not null);
         ImportCollectionCommand = new RelayCommand(() => Try("import the collection", ImportCollection));
+        ExportFguCommand = new RelayCommand(() => Try("export the collection to Fantasy Grounds Unity", ExportCollectionToFgu),
+            () => SelectedCollection is not null && _reviewFguExport is not null && _fguSettings is not null);
         ExportPumCommand = new RelayCommand(() => Try("export the collection to PUM Companion", ExportCollectionToPum),
             () => SelectedCollection is not null && _reviewPumExport is not null);
         DeleteCollectionCommand = new RelayCommand(() => Try("delete the collection", DeleteCollection), () => SelectedCollection is not null);
@@ -157,7 +177,7 @@ public sealed class MainViewModel : ObservableObject
         RenameFolderCommand = new RelayCommand(() => Try("rename the folder", RenameFolder), () => IsRealFolderSelected && !string.IsNullOrWhiteSpace(RenameFolderName));
         DeleteFolderCommand = new RelayCommand(() => Try("delete the folder", DeleteFolder), () => IsRealFolderSelected);
         PasteTableCommand = new RelayCommand(StartPaste, () => SelectedCollection is not null);
-        OpenTableCommand = new RelayCommand(() => Try("open the table", OpenSelectedTable), () => Target is not null);
+        OpenTableCommand = new RelayCommand(() => TryOpenSelectedTable(), () => Target is not null);
         EditTableCommand = new RelayCommand(() => Try("open the table for editing", EditSelectedTable), () => Target is not null);
         DeleteTableCommand = new RelayCommand(() => Try("delete the table", DeleteSelectedTable), () => Target is not null);
         OpenRecentTableCommand = new RelayCommand<TableSummary>(t => Try("open the table", () => OpenTable(t.Id)));
@@ -231,11 +251,13 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>The Recent Rolls panel's header, e.g. "Recent rolls (3)".</summary>
     public string RecentRollsHeading => $"Recent rolls ({RecentRolls.Count})";
 
+    public bool IsTableWorkspace => Current is ReviewViewModel or PasteViewModel;
+
     /// <summary>
     /// The Recent Rolls panel, at the foot of the main area: shown once there is a roll to show, beside the Roll screen (or no
     /// screen), and hidden while a table is pasted or edited, which need the height.
     /// </summary>
-    public bool ShowRecentRolls => HasRecentRolls && Current is not (ReviewViewModel or PasteViewModel);
+    public bool ShowRecentRolls => HasRecentRolls && !IsTableWorkspace;
 
     private bool _isRecentRollsExpanded;
 
@@ -288,13 +310,17 @@ public sealed class MainViewModel : ObservableObject
         get => _selectedTable;
         set
         {
+            if (!_suppressOpen && value is not null && !Equals(_selectedTable, value))
+            {
+                OpenTable(value.Id);
+                return;
+            }
             if (!Set(ref _selectedTable, value)) return;
             if (!ReferenceEquals(_highlightedTable, value))
             {
                 _highlightedTable = value;
                 Raise(nameof(HighlightedTable));
             }
-            if (value is not null && !_suppressOpen) OpenSelectedTable();
         }
     }
 
@@ -312,6 +338,7 @@ public sealed class MainViewModel : ObservableObject
     private TableSummary? Target => HighlightedTable ?? SelectedTable;
 
     public string NewCollectionName { get => _newCollectionName; set => Set(ref _newCollectionName, value); }
+    public bool IsNewCollectionEditorOpen { get => _isNewCollectionEditorOpen; set => Set(ref _isNewCollectionEditorOpen, value); }
 
     /// <summary>Name typed for a new folder in the selected collection.</summary>
     public string NewFolderName { get => _newFolderName; set => Set(ref _newFolderName, value); }
@@ -336,6 +363,7 @@ public sealed class MainViewModel : ObservableObject
             var old = _current;
             if (!Set(ref _current, value)) return;
             if (old is RollViewModel leaving) leaving.CancelRoll(); // a dice roll still in the air belongs to the screen being left
+            Raise(nameof(IsTableWorkspace));
             Raise(nameof(ShowRecentRolls));
         }
     }
@@ -346,6 +374,9 @@ public sealed class MainViewModel : ObservableObject
     public ICommand CreateCollectionCommand { get; }
     public ICommand ExportCollectionCommand { get; }
     public ICommand ImportCollectionCommand { get; }
+
+    /// <summary>Export to Fantasy Grounds Unity…: the selected Collection as a .mod module, after a review (see <see cref="ExportCollectionToFgu"/>).</summary>
+    public ICommand ExportFguCommand { get; }
 
     /// <summary>Export to PUM Companion…: the selected Collection as a .pumb bundle, after a review (see <see cref="ExportToPum"/>).</summary>
     public ICommand ExportPumCommand { get; }
@@ -393,6 +424,7 @@ public sealed class MainViewModel : ObservableObject
         var collection = _db.CreateCollection(NewCollectionName);
         Collections.Add(collection);
         NewCollectionName = "";
+        IsNewCollectionEditorOpen = false;
         SelectedCollection = collection;
         Raise(nameof(EmptyStateText));
         Status = $"Created collection \"{collection.Name}\".";
@@ -467,8 +499,62 @@ public sealed class MainViewModel : ObservableObject
             return;
         }
 
-        ReloadCollections(created.Id); // like choosing a collection, this leaves whatever screen is open (and any unsaved draft) alone
+        ReloadCollections(created.Id); // importing a collection leaves the open screen and its draft intact
         Status = $"Imported \"{created.Name}\" ({tables} {(tables == 1 ? "table" : "tables")}).";
+    }
+
+    // ---- Export to Fantasy Grounds Unity -----------------------------------------------------------------------------
+
+    /// <summary>
+    /// Export to Fantasy Grounds Unity… for the selected Collection. The module is built in memory (only reading the database), then
+    /// reviewed with its settings; only Save Module… asks where to save it, and only a chosen file is written, in full or not at all.
+    /// The settings (above all the module name, the module's identity in FGU) are remembered only once a module is saved.
+    /// Cancelling at either step changes nothing.
+    /// </summary>
+    private void ExportCollectionToFgu()
+    {
+        var collection = SelectedCollection!;
+        var request = FguExportSource.ForCollection(_db, collection, _fguSettings!.LoadAll());
+        if (request.Tables.Count == 0)
+        {
+            Status = $"\"{collection.Name}\" has no tables to export.";
+            return;
+        }
+        var review = new FguExportReviewViewModel(collection.Name, settings => FguExporter.Export(request with { Settings = settings }), request.Settings,
+            _copyText ?? ClipboardText.Set);
+        if (!_reviewFguExport!(review) || review.Result.Module is not { } module) return;
+
+        var settings = review.Settings;
+        var path = _chooseFguFile(new SaveFileRequest("Export to Fantasy Grounds Unity", FguNames.FileName(settings.ModuleName)));
+        if (path is null) return;
+        try
+        {
+            WriteWhole(path, module);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Security.SecurityException
+            or NotSupportedException or ArgumentException)
+        {
+            Refuse($"The FGU module could not be saved: {ex.Message}", []);
+            return;
+        }
+
+        var notes = new List<string>();
+        try
+        {
+            _fguSettings.Save(collection.Id, settings);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            notes.Add($"The module name could not be remembered ({ex.Message}): use \"{settings.ModuleName}\" again next time.");
+        }
+        var file = System.IO.Path.GetFileName(path);
+        if (!string.Equals(System.IO.Path.GetFileNameWithoutExtension(path), settings.ModuleName, StringComparison.Ordinal))
+            notes.Add($"Rename the file to \"{FguNames.FileName(settings.ModuleName)}\" before copying it to FGU: FGU knows a module by its file name.");
+        var report = review.Report;
+        Status = (report.RefusedCount == 0
+                ? $"Exported {report.ExportedCount} {(report.ExportedCount == 1 ? "table" : "tables")} from \"{collection.Name}\" to {file}."
+                : $"Exported {report.ExportedCount} of {report.Tables.Count} tables from \"{collection.Name}\" to {file} ({report.RefusedCount} refused).")
+            + (notes.Count > 0 ? " " + string.Join(" ", notes) : "");
     }
 
     // ---- Export to PUM Companion -----------------------------------------------------------------------------------------
@@ -579,12 +665,13 @@ public sealed class MainViewModel : ObservableObject
         if (links > 0)
             message += $"\n\n{links} {(links == 1 ? "entry" : "entries")} in other collections link to its tables. They will keep the table names as unresolved links.";
         message += "\n\nThis cannot be undone.";
-        if (!_confirm(message, "Delete Collection")) return;
+        if (!ConfirmDeletion(message, "Delete Collection", ShowsCollection(collection.Id))) return;
 
         var index = Collections.IndexOf(collection);
         _db.DeleteCollection(collection.Id);
         if (ShowsCollection(collection.Id)) Current = null; // its tables are gone; a screen for another collection stays
         Collections.Remove(collection);
+        if (Collections.Count == 0) IsNewCollectionEditorOpen = false;
         SelectedCollection = Collections.Count == 0 ? null : Collections[Math.Min(index, Collections.Count - 1)];
         ReloadRecentRolls(); // rolls from the deleted tables can no longer be opened
         Raise(nameof(EmptyStateText));
@@ -742,17 +829,58 @@ public sealed class MainViewModel : ObservableObject
 
     private void StartPaste()
     {
+        if (!ConfirmLeaveWorkspace()) return;
         var collection = SelectedCollection!;
         var defaultFolderId = PasteDefaultFolderId;
         SelectWithoutOpening(null);
-        Current = new PasteViewModel(collection, StartReview, () => Current = null);
+        Current = new PasteViewModel(collection, StartReview, CancelNewTable);
         Status = "";
 
         void StartReview(TableImportDraft draft)
         {
             draft.FolderId = defaultFolderId;
-            Current = new ReviewViewModel(draft, collection, _db, OnSaved, () => Current = null, _copyText);
+            ReviewViewModel? original = null;
+            var proposal = draft.RepeatedRollProposal;
+            original = new ReviewViewModel(draft, collection, _db, OnSaved, CancelNewTable, _copyText,
+                previewSplit: proposal is null ? null : Preview);
+            Current = original;
+
+            void Preview()
+            {
+                if (proposal is null) return;
+                // Keep table metadata edits. The proposal's dice and rows come from the original paste.
+                proposal.TableName = draft.TableName;
+                proposal.FolderId = draft.FolderId;
+                proposal.Description = draft.Description;
+                proposal.ClampResultsToRange = draft.ClampResultsToRange;
+                proposal.IsManualSelection = draft.IsManualSelection;
+                Current = new ReviewViewModel(proposal, collection, _db, OnSaved, () => Current = original, _copyText,
+                    acceptSplit: () => Current = new ReviewViewModel(proposal, collection, _db, OnSaved, CancelNewTable, _copyText)
+                    {
+                        PasteRowsText = original!.PasteRowsText, // the new columns are different sets, so require a new destination
+                    },
+                    keepOriginal: () => Current = original);
+            }
         }
+    }
+
+    private bool HasUnsavedWork => Current switch
+    {
+        PasteViewModel paste => paste.SourceText.Length > 0,
+        ReviewViewModel review => review.HasUnsavedWork,
+        _ => false,
+    };
+
+    public bool ConfirmLeaveWorkspace() => !HasUnsavedWork || _confirmDiscard();
+
+    private bool ConfirmDeletion(string message, string title, bool closesWorkspace) =>
+        closesWorkspace && HasUnsavedWork
+            ? _confirmDiscardingDelete(message + "\n\nYour unsaved work will be lost if you leave this screen.", title)
+            : _confirm(message, title);
+
+    private void CancelNewTable()
+    {
+        if (ConfirmLeaveWorkspace()) Current = null;
     }
 
     /// <summary>
@@ -764,11 +892,12 @@ public sealed class MainViewModel : ObservableObject
 
     private void EditSelectedTable()
     {
+        if (!ConfirmLeaveWorkspace()) return;
         var summary = Target!;
         var table = _db.LoadTable(summary.Id);
         if (table is null) { TableGone(); return; }
 
-        Current = new ReviewViewModel(TableImportDraft.FromTable(table), SelectedCollection!, _db, OnSaved, OpenSelectedTable, _copyText);
+        Current = new ReviewViewModel(TableImportDraft.FromTable(table), SelectedCollection!, _db, OnSaved, () => OpenTable(table.Id), _copyText);
         Status = "";
     }
 
@@ -787,9 +916,9 @@ public sealed class MainViewModel : ObservableObject
             Status = $"Saved \"{table.Name}\".";
     }
 
-    private void OpenSelectedTable()
+    public bool TryOpenSelectedTable()
     {
-        if (Target is { } target) OpenTable(target.Id);
+        return Target is { } target && ConfirmLeaveWorkspace() && Try("open the table", () => OpenTableCore(target.Id));
     }
 
     /// <summary>
@@ -797,6 +926,11 @@ public sealed class MainViewModel : ObservableObject
     /// A table in another collection switches to that collection first. This starts a fresh trail: no old state is restored.
     /// </summary>
     private void OpenTable(long id)
+    {
+        if (ConfirmLeaveWorkspace()) OpenTableCore(id);
+    }
+
+    private void OpenTableCore(long id)
     {
         var table = _db.LoadTable(id);
         if (table is null) { TableGone(); return; }
@@ -817,7 +951,7 @@ public sealed class MainViewModel : ObservableObject
         if (links > 0)
             message += $"\n\n{links} {(links == 1 ? "entry" : "entries")} in other tables link to it. They will keep the name \"{table.Name}\" as an unresolved link.";
         message += "\n\nIts recent rolls stay in Recent Rolls as readable records.";
-        if (!_confirm(message, "Delete Table")) return;
+        if (!ConfirmDeletion(message, "Delete Table", closesWorkspace: true)) return;
 
         _db.DeleteTable(table.Id);
         Current = null;

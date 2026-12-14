@@ -227,6 +227,8 @@ public class AutoFollowViewTests
             using var ui = Open(2, selectorIsManual: false);
             ui.SelectTable("Depth Selector");
             ui.Click("Edit table");
+            ui.One<Expander>(e => e.Name == "TableOptions").IsExpanded = true;
+            ui.Layout();
             var box = Box(ui, "ManualSelectionBox");
             Assert.True(box.IsVisible && box.IsEnabled);
             Assert.Equal("Manual-selection table", box.Content);
@@ -237,6 +239,8 @@ public class AutoFollowViewTests
 
             ui.SelectTable("Depth Selector");
             ui.Click("Edit table");
+            ui.One<Expander>(e => e.Name == "TableOptions").IsExpanded = true;
+            ui.Layout();
             Assert.True(Box(ui, "ManualSelectionBox").IsChecked);                     // saved and reopened
             ui.Click("Cancel");
 
@@ -279,7 +283,7 @@ public class AutoFollowViewTests
 
             ui.Click("Roll");
 
-            Assert.Contains(ui.Texts(), t => t.Text == "Depth Selector" && t.FontSize == 24);
+            Assert.Contains(ui.Texts(), t => t.Text == "Depth Selector" && t.Name == "StepTitleText");
             Assert.Contains(ui.Texts(), t => t.Name == "AutoFollowedFromText" && t.Text == "Auto-followed from Area Type (5–6)");
             Assert.Contains(ui.Texts(), t => t.Name == "ManualSelectionHint");
             Assert.Equal(1, ui.Dice.Calls);                                           // the selector was not rolled
@@ -288,8 +292,8 @@ public class AutoFollowViewTests
             manual.Text = "2";
             ui.Click("Resolve");
 
-            Assert.Contains(ui.Texts(), t => t.Text == "Bogtown Encounters" && t.FontSize == 24);
-            Assert.Contains(ui.Texts(), t => t.Text == "Bog lurker" && t.FontSize == 26);
+            Assert.Contains(ui.Texts(), t => t.Text == "Bogtown Encounters" && t.Name == "StepTitleText");
+            Assert.Contains(ui.Texts(), t => t.Text == "Bog lurker" && t.Name == "ResultText");
             Assert.Equal(2, ui.Dice.Calls);
             Assert.False(ui.HasVisibleButton("Stop"));
 

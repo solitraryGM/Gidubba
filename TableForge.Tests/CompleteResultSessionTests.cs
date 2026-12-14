@@ -87,13 +87,14 @@ public class CompleteResultSessionTests
         var s = Open(w, a, new SequenceDice(2, 3, 4, 5)).Session;
 
         s.RollCommand.Execute(null);
+        Assert.Equal(1, Assert.Single(s.Current.Outcomes).ActionNumber);
         s.RollCount = 3;
         s.RollCommand.Execute(null);
 
         var outcomes = s.Current.Outcomes;
-        Assert.Equal([1, 2, 2, 2], outcomes.Select(o => o.ActionNumber));
-        Assert.Equal([0, 1, 2, 3], outcomes.Select(o => o.BatchPosition));
-        Assert.Equal(["2", "3", "4", "5"], outcomes.Select(o => o.RollText));
+        Assert.Equal([2, 2, 2], outcomes.Select(o => o.ActionNumber));
+        Assert.Equal([1, 2, 3], outcomes.Select(o => o.BatchPosition));
+        Assert.Equal(["3", "4", "5"], outcomes.Select(o => o.RollText));
         Assert.All(outcomes, o => Assert.False(o.Entered));
     }
 
@@ -115,17 +116,131 @@ public class CompleteResultSessionTests
     // ---- when it is shown ---------------------------------------------------------------------------------------------
 
     [Fact]
-    public void An_ordinary_roll_has_no_Complete_Result_to_show_or_copy()
+    public void An_ordinary_roll_is_not_assembled_for_the_overlay_but_can_be_copied_with_every_result_set()
     {
         var w = new World();
         var a = w.Add("A", sets: 3);
-        var s = Open(w, a, new FixedDice(4)).Session;
+        var rig = Open(w, a, new FixedDice(4));
+        var s = rig.Session;
         Assert.False(s.CompleteResult.IsVisible);
+        Assert.False(s.CopyCompleteResultCommand.CanExecute(null)); // nothing rolled yet: nothing to copy
 
         s.RollCommand.Execute(null);
 
-        Assert.False(s.CompleteResult.IsVisible);
-        Assert.False(s.CopyCompleteResultCommand.CanExecute(null));
+        Assert.False(s.CompleteResult.IsVisible); // the overlay still publishes it exactly as Latest Roll does
+        Assert.True(s.CopyCompleteResultCommand.CanExecute(null));
+        s.CopyCompleteResultCommand.Execute(null);
+        Assert.Equal(["Set 1: A 4\r\nSet 2: A 4\r\nSet 3: A 4"], rig.Copied);
+        Assert.Equal("Complete result copied.", s.CompleteResultCopyMessage);
+    }
+
+    // ---- the unified display: which step is current, what an unrolled step says, which link was followed ----------------
+
+    [Fact]
+    public void Only_the_last_step_is_current_through_links_and_Back()
+    {
+        var (w, a, _, _) = Chain();
+        var s = Open(w, a, new SequenceDice(1, 1, 3)).Session;
+        Assert.True(Assert.Single(s.Steps).IsCurrent);
+
+        s.RollCommand.Execute(null);
+        Follow(s);
+        Assert.Equal([false, true], s.Steps.Select(x => x.IsCurrent));
+
+        s.ReturnToOriginalCommand.Execute(null);
+        Assert.Equal([false, false, true], s.Steps.Select(x => x.IsCurrent));
+
+        s.RollCommand.Execute(null); // the Back step becomes the new origin, and stays current
+        Assert.True(Assert.Single(s.Steps).IsCurrent);
+    }
+
+    [Fact]
+    public void An_unrolled_step_says_whether_it_is_rolling_or_auto_follow_stopped_there()
+    {
+        var (w, a, _, _) = Chain();
+        var stopped = Open(w, a, new SequenceDice(1, 1) { FailOnCall = 2 }, autoFollow: true).Session;
+        stopped.RollCommand.Execute(null);                            // A 1, then auto-follow opens B, whose roll fails
+        Assert.Equal("B", stopped.Current.Title);
+        Assert.Equal("Not rolled: auto-follow stopped.", stopped.Current.NotRolledText);
+
+        var opened = Open(w, a, new SequenceDice(1)).Session;
+        Assert.Equal("Not rolled yet.", opened.Current.NotRolledText);  // the table just opened
+        opened.RollCommand.Execute(null);
+        Follow(opened);
+        Assert.Equal("Press Roll above to continue.", opened.Current.NotRolledText); // followed by hand: Roll is next
+        opened.ReturnToOriginalCommand.Execute(null);
+        Assert.Equal("Not rolled yet.", opened.Current.NotRolledText);  // Back: not a link to continue
+
+        var gated = new RollViewModel(a, new GatedDice(), w.Load);
+        Assert.Equal("Not rolled yet.", gated.Current.NotRolledText);
+        gated.RollCommand.Execute(null);                                // in the air until Stop
+        Assert.Equal("Rolling…", gated.Current.NotRolledText);
+        gated.StopCommand.Execute(null);
+        gated.RollTask.GetAwaiter().GetResult();
+        Assert.Equal("Not rolled yet.", gated.Current.NotRolledText);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_Manual_selection_table_keeps_its_own_hint_rather_than_asking_for_Roll(bool autoFollow)
+    {
+        var w = new World();
+        var a = w.Add("A");
+        var depth = w.Add("Depth");
+        depth.IsManualSelection = true;
+        w.Link(a, 1, depth);
+        var s = Open(w, a, new SequenceDice(1), autoFollow).Session;
+        s.RollCommand.Execute(null);
+        if (!autoFollow) Follow(s);
+
+        Assert.Equal("Depth", s.Current.Title);
+        Assert.True(s.Current.IsManualSelection);
+        Assert.Equal("Not rolled yet.", s.Current.NotRolledText);
+    }
+
+    [Fact]
+    public void A_followed_link_says_where_the_sequence_went_and_one_it_left_says_not_followed()
+    {
+        var w = new World();
+        var a = w.Add("A", sets: 2);
+        var b = w.Add("B");
+        var c = w.Add("C");
+        w.Link(a, 2, b, set: 0);
+        w.Link(a, 2, c, set: 1);
+        var s = Open(w, a, new SequenceDice(2)).Session;
+        s.RollCommand.Execute(null);
+        var lines = s.Current.Outcomes.Single().Lines;
+
+        lines[1].FollowCommand!.Execute(null);
+
+        Assert.True(lines[1].WasFollowed);
+        Assert.False(lines[0].WasFollowed);
+        Assert.Equal(["→ B (not followed)", "→ C"], lines.Select(l => l.LinkedNote));
+        Assert.All(lines, l => Assert.True(l.ShowLinkedNote));
+    }
+
+    [Fact]
+    public void Roll_and_a_valid_entered_result_show_the_results_again_but_a_refused_entry_does_not()
+    {
+        var w = new World();
+        var a = w.Add("A");
+        var s = Open(w, a, new SequenceDice(2)).Session;
+        Assert.True(s.IsCompleteResultExpanded); // open whenever a table is opened
+
+        s.IsCompleteResultExpanded = false;
+        s.ManualRollText = "9";                  // not a d6 result
+        s.ResolveManualCommand.Execute(null);
+        Assert.NotEmpty(s.Message);
+        Assert.False(s.IsCompleteResultExpanded);
+
+        s.ManualRollText = "4";
+        s.ResolveManualCommand.Execute(null);
+        Assert.True(s.IsCompleteResultExpanded);
+
+        s.IsCompleteResultExpanded = false;
+        s.RollCommand.Execute(null);
+        Assert.True(s.IsCompleteResultExpanded);
     }
 
     [Fact]
@@ -163,7 +278,7 @@ public class CompleteResultSessionTests
     }
 
     [Fact]
-    public void Rolling_a_linked_table_again_replaces_its_part_and_the_trail_keeps_both_rolls()
+    public void Rolling_a_linked_table_again_replaces_its_part_in_the_panel_and_trail()
     {
         var (w, a, _, _) = Chain();
         var s = Open(w, a, new SequenceDice(1, 4, 6)).Session;
@@ -173,7 +288,7 @@ public class CompleteResultSessionTests
         s.RollCommand.Execute(null);
 
         Assert.Equal(["A 1", "B 6"], Texts(s));
-        Assert.Equal(["B 4", "B 6"], s.Current.Outcomes.Select(o => o.Lines[0].Text)); // the trail is untouched
+        Assert.Equal("B 6", Assert.Single(s.Current.Outcomes).Lines[0].Text);
     }
 
     [Fact]
@@ -266,7 +381,8 @@ public class CompleteResultSessionTests
     public void Return_keeps_the_finished_chain_until_the_next_result()
     {
         var (w, a, _, _) = Chain();
-        var s = Open(w, a, new SequenceDice(1, 4, 6, 1, 2)).Session;
+        var dice = new SequenceDice(1, 4, 6) { FailOnCall = 3 };
+        var s = Open(w, a, dice).Session;
         s.RollCommand.Execute(null);
         Follow(s);
         s.RollCommand.Execute(null);
@@ -276,9 +392,40 @@ public class CompleteResultSessionTests
         Assert.Equal(["A 1", "B 4"], Texts(s));
 
         s.RollCommand.Execute(null);
+        Assert.True(s.CompleteResult.IsPrevious);
+        Assert.Equal(["A 1", "B 4"], Texts(s));
+        Assert.Equal(3, s.Steps.Count);
+        Assert.Contains("temporarily unavailable", s.Message);
+
+        s.RollCommand.Execute(null);
         Assert.False(s.CompleteResult.IsPrevious);
         Assert.Equal(["A 6"], Texts(s));
         Assert.False(s.CompleteResult.IsVisible);
+        Assert.Single(s.Steps);
+    }
+
+    [Fact]
+    public void Auto_follow_extends_the_new_root_after_a_successful_Back_roll()
+    {
+        var (world, original, _, next) = Chain();
+        world.Link(original, 2, next);
+        var rig = Open(world, original, new SequenceDice(1, 4, 2, 6), autoFollow: true);
+        var session = rig.Session;
+        session.RollCommand.Execute(null);
+        Assert.Equal(["A 1", "B 4"], Texts(session));
+
+        session.ReturnToOriginalCommand.Execute(null);
+        var returned = session.Current;
+        session.RollCommand.Execute(null);
+
+        Assert.Equal(["A", "C"], session.Steps.Select(step => step.Title));
+        Assert.Same(returned, session.Steps[0]);
+        Assert.True(returned.IsFirst);
+        Assert.True(session.Current.IsAutoFollowed);
+        Assert.Same(Assert.Single(Assert.Single(returned.Outcomes).Lines), session.Current.OpenedFrom);
+        Assert.False(session.CompleteResult.IsPrevious);
+        Assert.Equal(["A 2", "C 6"], Texts(session));
+        Assert.Equal([1, 4, 2, 6], rig.History.Select(roll => roll.RollValue));
     }
 
     // ---- clamp and modifiers ------------------------------------------------------------------------------------------
@@ -305,7 +452,7 @@ public class CompleteResultSessionTests
     // ---- inline dice --------------------------------------------------------------------------------------------------
 
     [Fact]
-    public void A_rolled_inline_value_is_kept_when_its_result_is_superseded_and_cannot_be_rolled_again()
+    public void A_superseded_inline_value_leaves_the_trail_and_cannot_be_rolled_again()
     {
         var dice = new FixedDice(1);
         var session = new RollViewModel(InlineFixtures.TableWithText("You gain +1d4 Armor"), dice);
@@ -318,15 +465,14 @@ public class CompleteResultSessionTests
         session.RollCommand.Execute(null);
         var calls = dice.Calls;
 
-        Assert.True(first.HasResolved);
-        Assert.True(first.ShowResolved);
-        Assert.Equal("You gain +3 Armor", first.ResolvedText);
+        var latest = Assert.Single(Assert.Single(session.Current.Outcomes).Lines);
+        Assert.NotSame(first, latest);
+        Assert.False(latest.HasResolved);
         Assert.Equal("You gain +1d4 Armor", first.Text); // the stored text never changes
         Assert.False(first.ShowInlineActions);
         Assert.False(first.InlineActions[0].RollCommand!.CanExecute(null));
         first.InlineActions[0].RollCommand!.Execute(null); // even asked directly, a superseded result is never rerolled
         Assert.Equal(calls, dice.Calls);
-        Assert.Equal(3, first.InlineActions[0].LatestValue);
     }
 
     [Fact]

@@ -21,6 +21,11 @@ public class ImportViewTests
             ui.Click("Interpret");
 
             // Review: three sets on one screen, none needing attention.
+            var source = ui.One<TextBox>(t => t.Name == "SourceBox");
+            Assert.True(source.IsVisible);
+            Assert.True(source.IsReadOnly);
+            Assert.Equal(MultiSetParserTests.RoomFeatures, source.Text);
+            Assert.True(ui.One<GridSplitter>(_ => true).IsVisible);
             var tabs = ui.One<ListBox>(l => l.Name == "ResultSetTabs");
             var rows = ui.One<ItemsControl>(i => i.Name == "RowsList");
             Assert.Equal("Room Features", ui.One<TextBox>(t => t.Name == "NameBox").Text);
@@ -40,7 +45,7 @@ public class ImportViewTests
             ui.Click("Roll");
             Assert.Equal(["Rolled 68"], ui.Texts().Where(t => t.Text.StartsWith("Rolled")).Select(t => t.Text).ToArray());
             Assert.Equal(["Smell of burning flesh", "Hissing", "Grated floors reveal dozens of people below"],
-                ui.Texts().Where(t => t.FontSize == 26).Select(t => t.Text).ToArray());
+                ui.Texts().Where(t => t.Name == "ResultText").Select(t => t.Text).ToArray());
         });
     }
 
@@ -76,7 +81,7 @@ public class ImportViewTests
             Assert.False(ui.One<TextBox>(t => t.Name == "PasteRowsBox").IsVisible);   // the panel is inline and closed by default
             tabs.SelectedIndex = 1;
             ui.Layout();
-            ui.Click("Paste rows into this set…");
+            ui.Click("Paste rows…");
             Assert.True(ui.One<TextBox>(t => t.Name == "PasteRowsBox").IsVisible);
             Assert.Contains(ui.Texts(), t => t.Text.Contains("Noise") && t.Text == "Noise");
 
@@ -105,7 +110,7 @@ public class ImportViewTests
     }
 
     [Fact]
-    public void Repeated_rolls_beyond_the_window_keep_the_newest_result_and_roll_button_in_view()
+    public void Repeated_rolls_replace_the_visible_outcome_and_keep_Roll_pinned()
     {
         Sta.Run(() =>
         {
@@ -113,14 +118,15 @@ public class ImportViewTests
             ui.SelectTable("Scavenged Items");
             var scroller = ui.One<ScrollViewer>(s => s.Name == "TrailScroller");
             Assert.Equal(0, scroller.VerticalOffset);
+            var rollButton = ui.One<Button>(b => b.Name == "RollButton");
+            var rollPosition = rollButton.TranslatePoint(new Point(), ui.Window);
 
             for (var i = 0; i < 14; i++) ui.Click("Roll");
 
-            Assert.True(scroller.ExtentHeight > scroller.ViewportHeight, "the trail should be longer than the window for this test to mean anything");
-            Assert.True(scroller.VerticalOffset > 0);
-            Assert.True(IsInView(scroller, ui.One<Button>(b => b.IsVisible && b.Content as string == "Roll")), "the Roll button must stay reachable");
-            Assert.True(IsInView(scroller, ui.Texts().Last(t => t.Text.StartsWith("Rolled"))), "the newest roll must be visible");
-            Assert.Equal(14, ((RollViewModel)ui.Main.Current!).Current.Outcomes.Count);   // nothing was collapsed
+            Assert.Equal(rollPosition, rollButton.TranslatePoint(new Point(), ui.Window));
+            Assert.True(IsInView(scroller, ui.Texts().Single(t => t.Text.StartsWith("Rolled"))), "the newest roll must be visible");
+            Assert.Single(Assert.IsType<RollViewModel>(ui.Main.Current).Current.Outcomes);
+            Assert.Equal(14, ui.Db.GetRollHistory().Count);
         });
     }
 
@@ -132,34 +138,50 @@ public class ImportViewTests
             using var ui = new UiHarness(6, (db, c) => Fixtures.SeedScavenging(db, c.Id));
             ui.SelectTable("Scavenging");
             var scroller = ui.One<ScrollViewer>(s => s.Name == "TrailScroller");
-            for (var i = 0; i < 10; i++) ui.Click("Roll");                   // ten rolls of "1x Scavenged Item" in the first step
+            var rollButton = ui.One<Button>(b => b.Name == "RollButton");
+            var rollPosition = rollButton.TranslatePoint(new Point(), ui.Window);
+            var roll = Assert.IsType<RollViewModel>(ui.Main.Current);
+            roll.RollCount = 10;
+            ui.Layout();
+            ui.Click("Roll 10 Times");                                       // one action with ten results
             Assert.True(scroller.ExtentHeight > scroller.ViewportHeight);
 
-            ui.Click("Open Scavenged Items");                                // only the latest roll offers the link
+            roll.Results.Single().FollowCommand!.Execute(null);
+            ui.Layout();
 
-            var roll = (RollViewModel)ui.Main.Current!;
             Assert.Equal(2, roll.Steps.Count);
-            Assert.Equal(10, roll.Steps[0].Outcomes.Count);                  // earlier steps are left as they were
-            Assert.True(IsInView(scroller, ui.Texts().Single(t => t.Text == "Scavenged Items" && t.FontSize == 24)), "the new step's heading must be visible");
-            Assert.True(IsInView(scroller, ui.One<Button>(b => b.IsVisible && b.Content as string == "Roll")));
+            Assert.Equal(10, roll.Steps[0].Outcomes.Count);                  // the entire parent action is retained
+            Assert.True(IsInView(scroller, ui.Texts().Single(t => t.Text == "Scavenged Items" && t.Name == "StepTitleText")), "the new step's heading must be visible");
+            Assert.Equal(rollPosition, rollButton.TranslatePoint(new Point(), ui.Window));
+            Assert.Contains(ui.Texts(), t => t.Name == "CurrentTableHeading" && t.Text == "Scavenged Items");
+            Assert.Contains(ui.Texts(), t => t.Name == "CurrentDiceInfo" && t.Text == roll.DiceInfo);
             Assert.Equal(10, ui.Dice.Calls);                                 // following did not roll
         });
     }
 
     [Fact]
-    public void Opening_another_table_starts_at_the_top_again()
+    public void Reopening_the_same_table_from_the_sidebar_starts_a_fresh_session_at_the_top()
     {
         Sta.Run(() =>
         {
             using var ui = new UiHarness(12, (db, c) => { Fixtures.SeedScavenging(db, c.Id); });
             ui.SelectTable("Scavenged Items");
             var scroller = ui.One<ScrollViewer>(s => s.Name == "TrailScroller");
-            for (var i = 0; i < 14; i++) ui.Click("Roll");
+            var before = Assert.IsType<RollViewModel>(ui.Main.Current);
+            before.RollCount = 10;
+            ui.Layout();
+            ui.Click("Roll 10 Times");
+            scroller.ScrollToEnd();                 // reading the entries below the ten results
+            ui.Layout();
             Assert.True(scroller.VerticalOffset > 0);
 
-            ui.SelectTable("Scavenging");
+            ui.SelectTable("Scavenged Items");
 
             Assert.Equal(0, scroller.VerticalOffset);
+            var reopened = Assert.IsType<RollViewModel>(ui.Main.Current);
+            Assert.NotSame(before, reopened);
+            Assert.Empty(reopened.Current.Outcomes);
+            Assert.Equal(10, ui.Db.GetRollHistory().Count);
         });
     }
 }

@@ -1,7 +1,42 @@
 # Changelog
 
-Each released version of Gidubba (formerly TableForge), newest first. The full notes for each one are in
+Changes awaiting release, followed by released versions of Gidubba (formerly TableForge), newest first. The full release notes are in
 `docs/release-notes/`. Versions before 1.2.0 were released as TableForge, and their entries keep that name.
+
+## 1.7.0 (pending release)
+
+Notes: [Gidubba 1.7.0](docs/release-notes/1.7.0.md).
+
+- **Multi-column table import.** Paste a table with clear column spacing and matching headings to import named result
+  sets. If a PDF copy keeps matching roll numbers but loses the spacing, Review can offer **Preview N columns**.
+  Choose **Use columns** or **Keep original** after checking the preview. One roll returns a matching result from every
+  result set.
+- **Result set to export** labels the existing chooser beside **Export…** on the Roll screen.
+- **More room to edit tables.** The dddice display hides during Paste, Review, and Edit and returns for rolling.
+  The Original text panel appears during import review when there is source text to compare.
+- **Simpler sidebar.** Create, import, export, and delete collections from **Manage collection** beside the collection
+  selector. **Paste Table** is easier to find, and the search and name fields show hints when empty.
+- **Unsaved-work protection.** When an action would discard pasted text or an unsaved table, Gidubba asks first and
+  defaults to **Keep editing**. You can switch or create collections while keeping the draft in its original
+  collection. **Cancel** in the table editor returns to the table you were editing.
+- **Gameplay layout.** The current table heading and roll controls stay in view above the Complete Result.
+  **Roll** comes first, and **Entries** keeps the table listing and its export controls together. Recent rolls yields
+  space to the current outcome and Complete Result when the window is short.
+- **Current outcome.** Each step shows its latest successful roll, manual entry, or batch. Linked steps retain their
+  parent outcomes, and after **Back** a successful roll starts a new sequence. Recent rolls retains the last 50 rolls.
+- **One Complete Result.** Results now appear once, in an interactive Complete Result above the table's entries, instead
+  of a separate panel repeating the trail. Result-set names sit beside their results, each roll has one compact line, and
+  in a linked sequence the current table is marked **Current**. A linked table you open says "Press Roll above to
+  continue." until it is rolled, and each of several rolls from one **Roll** has a light green line. A followed link
+  reads "→ Table"; one not followed says so. Collapse the header to browse the entries; **Roll** or a valid entered
+  result opens it again. **Copy Complete Result** now works for a single roll too.
+- **Simpler table editing.** Review and Edit group result-set, bulk Unique and cleanup actions into menus. Collapsed
+  **Table Options** shows which settings are active, and result text fills the available width. **Paste rows…** lets
+  you choose which result set to append to or replace, including in side-by-side tables. Cleanup undo stays available
+  while it can safely restore the affected content.
+- **Fantasy Grounds Unity export.** Save a collection as a read-only `.mod` without an extension. Source d66 tables
+  use probability-equivalent d36 by default. Non-repeating results require Unique Results. Optional visible d66
+  remains in beta and requires Unique Results 0.10 or later enabled in the campaign, with acknowledgment before export.
 
 ## 1.6.0
 

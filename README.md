@@ -2,7 +2,9 @@
 
 **Gidubba turns random tables from RPG books and PDFs into fast, searchable, rollable digital tables.**
 
-Version 1.6.0 · Windows 10/11 (64-bit) · by RPG Frequencies
+Version 1.7.0 · Windows 10/11 (64-bit) · by RPG Frequencies
+
+**Latest public release: 1.6.0.** This README also covers the [1.7.0 release candidate](docs/release-notes/1.7.0.md).
 
 **Formerly TableForge.** Gidubba is the new name for TableForge, from version 1.2.0. Only the name and icon changed:
 installing Gidubba over TableForge upgrades it in place and keeps all your tables and settings. Some technical names
@@ -22,11 +24,11 @@ Gidubba can also:
 - roll with fast **Built-in dice**, or optionally with **dddice** 3D visual dice, including themes from your own
   dddice account;
 - follow **linked tables** ("Scavenging → Scavenged Items") and roll **inline dice** inside results ("gain 1d4 Armor");
-- read a whole chain of linked rolls at once in the **Complete Result** panel, and copy it as plain text;
+- read a whole chain of linked rolls at once in the **Complete Result**, and copy it as plain text;
 - optionally **auto-follow linked tables**, rolling down a chain of linked tables by itself, and stopping to let you
   choose on **Manual-selection tables** such as a "current depth" selector;
 - make words in a result **bold** or *italic* on the Review screen, shown that way when it is rolled;
-- give a table an optional plain-text **description** ("Roll when entering a new region"), shown under its dice while rolling;
+- give a table an optional plain-text **description** ("Roll when entering a new region"), shown in the roll trail;
 - make **several rolls at once**, keeping every result;
 - show the latest result in **OBS** with the **Streaming Overlay**, or a whole chain of linked rolls (dddice's 3D dice can
   be a separate OBS source);
@@ -36,6 +38,7 @@ Gidubba can also:
 - **export to Owlbear Rodeo (Tables+)** as Tables+ import JSON (`d20`, `d66` and `2d6` checked in Tables+ so far);
 - **export to PUM Companion** as a `.pumb` bundle, one table or a whole Collection, after a review of what will be
   exported, skipped or changed;
+- **export a collection to Fantasy Grounds Unity** as a read-only `.mod` (planned for 1.7.0);
 - **export a whole Collection** to a `.tfcollection` file and give it to another Gidubba user, who can **import** it as
   a new Collection without changing anything already in their library.
 
@@ -79,6 +82,10 @@ its TableForge name so that upgrading finds your data:
 - **Open Data Folder**, at the bottom of the Gidubba window, opens it.
 - **Uninstalling Gidubba does not delete this folder.** Reinstalling finds your tables again automatically.
 - **To back up**, close Gidubba and copy the whole folder somewhere safe. To restore, put it back.
+- **A smaller routine backup** is `tableforge.db` plus the small `.txt`, `.json` and `.html` settings files beside it, and any
+  `.tfcollection` files you keep elsewhere. Two items can be left out:
+  - `WebView2` is only a browser profile for drawing dice.
+  - `dddice-account.json` can be read only by your Windows user on that PC. After a restore, connect dddice again.
 - When a newer version needs to update your data's format, Gidubba first saves an automatic safety copy of your
   database beside it (and changes nothing if it cannot). The older version cannot open the updated data; going back
   means restoring that copy. Gidubba 1.4.0 is such an update (see [Data folder details](#data-folder-details)).
@@ -122,8 +129,8 @@ only the current result with programs on this computer (address `127.0.0.1`); it
 - Connecting a dddice account takes a few steps in your web browser.
 - Windows x64 only for now.
 - Only one copy of Gidubba should be open at a time, and closing the window discards unsaved Review edits without asking.
-- The parser is deliberately conservative: anything it is unsure about stays together and is flagged on the Review screen
-  instead of being guessed. Side-by-side columns that each restart at the same number are not split.
+- Some PDF readers flatten columns into a single line of text. Without clear spacing or repeated roll numbers,
+  free-text columns stay together and may need manual cleanup on the Review screen.
 - dddice accounts can use only themes with every standard die; custom dice are not supported.
 - The **Streaming Overlay** shows one current result, or one current chain. It does not grow or shrink to fit: a long
   chain needs a taller Browser Source or smaller text (Custom CSS). dddice's 3D dice can be shown in OBS only with a
@@ -155,12 +162,15 @@ components are listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 1. Type a name in the box at the top left (for example a game or campaign) and press **Enter** to create a collection.
 2. Choose **Paste Table…**, paste the copied text, and choose **Interpret** (or **Ctrl+Enter**). Check the result on the
    Review screen — notes beside rows say where the parser was unsure — then **Save Table**.
-3. Choose a table to open it, then **Roll** (or type a number and press **Enter** to resolve a specific roll).
+3. Choose a table to open it, then **Roll** (or type a number in **Enter a roll** and press **Enter**). The current table
+   heading, the roll controls and the [Complete Result](#complete-result) header stay in place above the results as they
+   scroll. A successful roll or manual entry replaces the previous outcome at that step. All result sets from the roll
+   stay together.
 4. If a result links to another table, a button appears; following it never rolls automatically, unless you turn on
-   [Auto-follow linked tables](#auto-follow-linked-tables). Once a roll leads on to other tables (or one Roll makes
-   several results), the [Complete Result](#complete-result) panel at the top of the Roll screen puts them together.
-5. After following one or more links, **← Back to …** (just above **Roll**) makes the table you started from current
-   again, as a new step at the bottom; every earlier result stays. It never happens by itself. The table list always
+   [Auto-follow linked tables](#auto-follow-linked-tables). The tables you follow are added below, in order, so the
+   Complete Result reads the whole sequence.
+5. After following one or more links, **← Back to …** in the roll controls makes the table you started from current
+   again. The previous sequence stays visible until a successful roll or manual entry starts a new sequence. The table list
    selects the table the Roll screen is on, so **Edit table** and **Delete table** act on that table (when the list's
    folder or search hides it, nothing is selected and they are unavailable until it is shown).
 
@@ -168,14 +178,15 @@ components are listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 in your web browser.
 
 Keyboard: in the table search box **Enter** opens the first match and **Escape** clears the search. In the table list the
-arrow keys move the highlight and **Enter** opens. In “Paste rows into this set…”, **Escape** closes it and **Ctrl+Enter**
+arrow keys move the highlight and **Enter** opens. In **Paste rows…**, **Escape** closes the panel and **Ctrl+Enter**
 adds the rows. On the Review screen, **Ctrl+J** joins the selected row into the row above it (see below), and in a row's
 result text **Ctrl+B**, **Ctrl+I** and **Ctrl+Space** make the selected words bold, italic or plain again.
 
 The table list fills the left side, under a heading that says what it shows: "All tables", a folder's tables, or "Search
-results" while you search. **Recent rolls (N)**, at the bottom of the main area, shows the last 10 rolls anywhere as
+results" while you search. **Recent rolls (N)**, at the bottom of the main area, shows the last 50 rolls across collections as
 read-only snapshots, with the time, any rerolls and the whole result. It starts collapsed; click its heading to open or
-close it. Clicking a roll reopens its table (a snapshot of a deleted table stays readable but cannot be opened). It is
+close it. Clicking a roll opens a fresh session for its table (a snapshot of a deleted table stays readable but cannot be opened).
+Opening a table from the sidebar also starts fresh, even when you reopen the same table. Recent rolls is
 hidden while you paste or review a table.
 
 ## Data folder details
@@ -255,29 +266,36 @@ entering a new region or when the weather changes." or "Apply +1 if the NPC is a
 newly pasted table starts with none: Gidubba never takes one from the pasted text. When saved, line breaks are kept and
 spaces or blank lines at the very start and end are removed.
 
-While rolling, the description appears under the table's dice. A table with no description shows nothing there. A
+While rolling, the description appears with its table's step in the trail. A table with no description shows nothing there. A
 followed table shows its own description in its own step. The description is only a note: it never changes how the table
 rolls or resolves, and it does not appear in the table list or Recent rolls.
 
 ## Complete Result
 
-When one roll leads to others (you follow a link, Auto-follow rolls down a chain, or one **Roll** makes several results),
-the **Complete Result** panel at the top of the Roll screen puts the results together in the order they were resolved,
-so the whole outcome reads in one place. Every individual roll stays below it, exactly as before.
+The **Complete Result** is where every result appears: the current sequence of rolls, in the order they were resolved,
+with the table's entries below it in the same scrolling area. A slim **Complete Result** header stays in place under the
+roll controls.
 
-- Each part is the result's own text, as written: inline dice you rolled show their value, dice not rolled stay as written.
-  Gidubba never writes new text. A small caption above each part says which table and roll it came from, such as
-  "Occupants · 11 (resolved as 10)" for a clamped roll or "Area Type · 14 (entered)" for a result you typed.
-- Rolling a linked table again replaces that table's part, in the same place; the earlier roll stays in the trail below.
-- A linked table not rolled yet ends the panel with "→ Loot — not rolled yet" ("choose a result" for a Manual-selection
-  table). Links the last result did not follow are noted under it.
-- An ordinary single roll shows no panel, since it would only repeat the result right below.
-- **Copy Complete Result** copies the result text only, one result per line, without captions or notes. A named result set
-  reads "Name: text", and a "No entry covers N." message is copied with its table's name.
-- **← Back to …** keeps the previous Complete Result (headed "previous roll") until your next roll starts a new one.
-- The panel's height is limited, and it scrolls on its own. Click its heading to close or open it; it stays as you left it
-  while you are on that Roll screen. With its heading or **Copy Complete Result** focused, **Page Up** and **Page Down**
-  scroll it, and **Home** and **End** go to its start and end.
+- Each roll shows one line about the roll ("Roll 2 · Rolled 14 · Resolved as 6 (clamped)", "Rolled 14 · entered" for a
+  result you typed), then each result set's name beside its result ("Urban: …"). A result set without a name uses the
+  whole width. When one **Roll** makes several results, each roll's line is shaded light green. Results keep their own
+  bold and italic, and Gidubba never writes new text.
+- When you follow a link, the linked table is added below, marked **↳**, and the table you are rolling on is marked
+  **Current** with a green edge. Its results are shown larger than the earlier ones. A linked table you opened says
+  "Press Roll above to continue." until you roll it ("Rolling…" while its dice are in the air, "Not rolled: auto-follow
+  stopped." when Auto-follow stopped there). Other tables not rolled yet say "Not rolled yet."
+- A followed link reads "→ Loot" under its result; a link the sequence did not follow reads "→ Loot (not followed)".
+- Rolling a linked table again replaces that step's outcome. The other steps stay in place.
+- After a roll, the results scroll only as far as needed to show the current outcome, its heading included. When the
+  whole sequence fits, it is all shown.
+- **Copy Complete Result** copies the result text only, one result per line, without the roll lines or notes, for any
+  result, a single roll included. A named result set reads "Name: text", and a "No entry covers N." message is copied
+  with its table's name. Inline dice you rolled are copied with their value.
+- **← Back to …** keeps the previous sequence (headed "previous roll") until your next successful roll starts a new one.
+- Click the header to close the results and browse the table's entries; **Copy Complete Result** still works. **Roll**,
+  or a valid result you enter, opens them again, and every table you open starts with them open.
+- With the header or **Copy Complete Result** focused, **Page Up** and **Page Down** scroll the results and entries
+  below, and **Home** and **End** go to their start and end.
 - Nothing is saved, and Recent rolls still lists each roll. The Streaming Overlay shows the latest result only, unless you
   choose [Overlay shows: Complete result](#overlay-shows-latest-roll-or-complete-result).
 
@@ -295,13 +313,14 @@ sessions. Off, a linked result just shows its **Open …** button, as it always 
   **Open …** buttons are there as usual.
 - It stops by itself after 8 linked tables, or when one table has already been rolled automatically twice in the chain
   (a "reroll on this table" row). The link to carry on by hand is still there.
-- **Stop** (beside **Roll** while something is under way) ends the chain, cancelling any dddice roll in the air. Leaving
+- **Stop** appears below the main roll row while something is under way and ends the chain, cancelling any dddice roll in
+  the air. Leaving
   the table, or turning the setting off, ends it too.
 
 ### Manual-selection tables
 
 Some tables are meant to be chosen from, not rolled: a "current depth" or "current region" selector, say. Mark such a
-table in Edit table: tick **Manual-selection table** (under **Clamp to Range**), then **Save Table**. Its Roll screen then
+table in Edit table: open **Table Options**, tick **Manual-selection table**, then **Save Table**. Its Roll screen then
 says "Manual-selection table: choose the result and enter it below."
 
 - Auto-follow opens a Manual-selection table **without rolling it**. Type the result you want and **Resolve**, and the
@@ -318,8 +337,8 @@ A row can be **Unique**: once it has been the result, it is skipped until you re
 not putting it back. Every other row stays repeatable. Use it for treasure that can be found only once, a deck of
 events, or names you don't want to repeat.
 
-**Marking rows.** In Edit table each row has a **Unique** checkbox (or press **Ctrl+U** anywhere in the row). **Mark All
-Unique** and **Clear Unique**, just after **Clear Formatting** above the rows, change every row of the result set
+**Marking rows.** In Edit table each row has a **Unique** checkbox (or press **Ctrl+U** anywhere in the row). Open the
+**Unique** menu for **Mark All Unique** and **Clear Unique**. These change every row of the selected result set
 (of every result set, when they are shown side by side). Every row starts repeatable, including every row from before
 1.4.0.
 
@@ -380,7 +399,7 @@ imported collection you no longer want.
 ## Copy Table Text
 
 **Copy Table Text** puts a clean plain-text copy of a table on the clipboard, ready to paste into a VTT, a document or any other
-tool. It is on the Roll screen (under **Export…**, beside the table's name) and on the Review screen (beside **Save Table**), so a freshly
+tool. It is on the Roll screen (under **Export…**, beside **Entries**) and on the Review screen (beside **Save Table**), so a freshly
 pasted table can be copied out without saving it (it is offered there whenever **Save Table** is). The text is:
 
 ```
@@ -391,8 +410,10 @@ d10
 3<TAB>Knife
 ```
 
-one result set at a time (with several, a chooser beside the button says which), the name, the dice, a blank line, then one
-row per line with a tab between range and result. Ranges keep how they were written (`00`, `08`, `96-00`, d66 as `11`–`66`).
+The copy contains one result set at a time: the name, the dice, a blank line, then one row per line with a tab between range
+and result. If the table has several sets, use **Result set to export** on the Roll screen or the chooser beside
+**Copy Table Text** on the Review screen. The export choice leaves rolling unchanged. Ranges keep how they were written
+(`00`, `08`, `96-00`, d66 as `11`–`66`).
 Result text is only trimmed, with line breaks and tabs turned into single spaces; links, inline-roll results, the modifier,
 clamp results, the table's description and roll history are never included, and copying changes nothing on screen.
 
@@ -485,6 +506,23 @@ exactly the same JSON:
 - **Clamp:** Tables+ JSON has no Clamp setting. If this table clamps and its dice can roll past its rows, a note says so
   after exporting; the export still happens.
 
+## Fantasy Grounds Unity export
+
+Available in the upcoming 1.7.0 release.
+
+Choose **Manage collection → Export to Fantasy Grounds Unity…**. Review the tables and warnings, then choose
+**Save Module…** to create a `.mod` file of read-only tables. Standard exports need no extension. A source `d66`
+table uses `d36` by default with the same probabilities and the original d66 labels in its results.
+
+For **non-repeating results**, enable the **Unique Results** extension in the FGU campaign. Without it, Unique rows
+can repeat. **Roll d66 tables as two visible d6 (beta)** requires Unique Results **0.10 or later** enabled in every
+campaign that uses the module. Without it, FGU can return plausible results with incorrect probabilities. The review
+remembers your mode for the collection and asks you to acknowledge this requirement each time visible-d66 tables
+are exported. Unique Results is distributed separately and exclusively through its existing beta Discord community.
+
+Keep the module name and export from the same Gidubba library when replacing a module in an existing campaign.
+The module never contains used results. See [FGU export details](docs/fgu-export-beta.md) for compatibility limits.
+
 ## PUM Companion export
 
 **Export to PUM Companion…** (under Export Collection / Delete Collection) saves the selected collection as one `.pumb`
@@ -573,20 +611,21 @@ Rows beyond the dice, which only PUM's overrides reach, have not been checked th
 
 Beside **Roll** is **Rolls:** (1 by default). Choose 2 to 10 and the button reads **Roll 3 Times**: one press makes that many
 independent rolls of the current table, one after another (with dddice each set of dice settles and its result appears before
-the next throw). Every result is kept and shown separately, headed **Roll 1**, **Roll 2**…, each with its own links and inline
-dice buttons; nothing is combined, counted or interpreted, and table text such as "roll 3 times" is never read as a count.
+the next throw). The results of that action stay together, headed **Roll 1**, **Roll 2**…, each with its own links and inline
+dice buttons. The first success of the next action replaces the whole group at that step. Text such as "roll 3 times"
+is never read as a count.
 
 - Each roll is a normal roll: the table's own modifier (`2d6+1`) and Clamp apply to every one, and each is its own entry in
   **Recent rolls**.
 - The **Modifier** box is used by the first roll that succeeds, then resets to 0 as usual; it is not added to every roll.
-- If a roll fails or is cancelled, the ones already made stay (and stay recorded); the rest are not rolled, and Gidubba says
-  where it stopped.
+- If the first roll fails or is cancelled, the previous outcome stays. If a later roll fails or is cancelled, the
+  successes from that action stay, and Gidubba says where it stopped.
 - A roll you type yourself is always one result. The choice goes back to 1 when you follow a link or open another table, and is
   not remembered after Gidubba closes. It is locked while dice are rolling.
 
 ## Situational modifier
 
-Beside **Roll** is a small **Modifier** box (`0` by default). Type one whole number from `-1000` to `+1000` (`3`, `+3`,
+After **Rolls** is a small **Modifier** box (`0` by default). Type one whole number from `-1000` to `+1000` (`3`, `+3`,
 `-2`; blank means 0) and the next **Roll** adds it to what the dice produced: a d20 that rolls 11 with `+3` is looked up as
 **14**, shown as "Rolled 14" with "11 +3 situational" underneath. The box then goes back to 0. It is for one roll at a
 time; nothing about it is saved with the table, and the table's own dice (`2d6+1`) are never changed by it.
@@ -609,7 +648,7 @@ time; nothing about it is saved with the table, and the table's own dice (`2d6+1
 
 ## Clamp to table range
 
-A table can opt in to **Clamp out-of-range rolls to table range** (a checkbox under the name and dice on Review / Edit
+A table can opt in to **Clamp out-of-range rolls to table range** (a checkbox in **Table Options** on Review / Edit
 table; off for every table unless you turn it on). Then a roll that lands below the table's lowest row uses that lowest
 value, and one above its highest row uses the highest value. The range is the one the rows actually cover (a d20 table
 whose rows run 5–15 clamps 3 to 5 and 18 to 15), not the dice's theoretical range. An open-ended side (`26+`) never
@@ -623,11 +662,10 @@ clamps: every roll past it already lands on that row.
   table's own setting.
 - Every result set must share the same lowest and highest value, so one roll clamps to one number for all of them;
   otherwise the checkbox is unavailable and says why. It is never available for d66. Editing a clamped table into one of
-  those shapes turns Clamp off when you save (the checkbox shows that before you do).
+  those shapes turns Clamp off when you save. The warning stays visible even with **Table Options** collapsed.
 - **Recent rolls** keeps both numbers, e.g. `8 (+2) → 6 (clamped)`, and the result of the row actually used.
-- The Roll screen shows the current table's options in a small grey line under **Roll**: "Clamp: On", "Clamp: Off" or
-  "Clamp: Not available" (d66, result sets with different ranges, or no rows; hover for why), and "Manual selection:
-  On" or "Off". The line is read-only; change these options in **Edit table**.
+- The roll controls show **Clamp: On** and **Manual selection: On** when those options are active. **Clamp: Not available**
+  explains why a table cannot clamp when you hover over it. Change these options in **Edit table**.
 
 ## Inline dice in results
 
@@ -658,9 +696,9 @@ at a second, more permissive dice grammar, only the same one a table's own dice 
 These rolls are auxiliary: they never appear in Recent Rolls, ignore the Modifier box (and leave it as it is), and never
 re-resolve the table or follow a linked result — a result that both contains dice text and links to another table offers
 both actions independently. A roll that fails or is cancelled leaves the previous resolved line unchanged. Only the
-current result can be rolled: once it is superseded (by rolling the table again or following a link) its buttons go, but
-its **Resolved:** line stays with the value it was rolled to (since 1.6.0), and the [Complete Result](#complete-result)
-uses that value. Opening another table clears them; nothing is saved.
+current step offers inline dice buttons. Following a link keeps the parent's **Resolved:** line and carries that value into
+[Complete Result](#complete-result). A successful reroll replaces that step's result and its inline dice. Opening a fresh
+table session clears the trail.
 
 ## Dice: Built-in or dddice
 
@@ -754,8 +792,8 @@ What it shows:
 **Overlay shows** in **Streaming Overlay…** chooses what a roll puts on the overlay (new in 1.6.0). **Latest roll** is the
 default and works exactly as above.
 
-**Complete result** shows a chain of linked rolls, or one **Roll**'s several results, together, the same way the
-[Complete Result](#complete-result) panel assembles them. Viewers see "WALL SHRINE" and the god it is dedicated to, not
+**Complete result** shows a chain of linked rolls, or one **Roll**'s several results, together, the same way
+[Complete Result](#complete-result) copies them. Viewers see "WALL SHRINE" and the god it is dedicated to, not
 the god's name on its own.
 
 - The chain grows as each linked result arrives: with Auto-follow, one table after another; with dddice, once each table's
@@ -803,6 +841,13 @@ settings of its own.
   before it are ignored) becomes that row's result, until the next number or range starts. A second paragraph after a
   blank line is kept but flagged (a page header or footer may have slipped in).
 - **Result set headings:** `AMBIENT`, `NOISE`, … followed by rows start separate result sets.
+- **Parallel columns with clear spacing:** Copy the title, dice and column headings, and rows together. Tabs or consistent
+  gaps can let **Interpret** put each output in its own named result set, even when the dice and column headings are on a
+  separate line. For example, `d6   Weather   Terrain` can head rows like `1   Rain   Mud`.
+- **Columns with repeated roll numbers:** If a PDF loses the spacing but keeps the same roll number in every column on
+  every row, Review may offer **Preview N columns**. Check the proposed columns against **Original text**, then choose
+  **Use columns** or **Keep original**. Using the columns replaces the draft's dice and result sets, including edits to
+  their names and rows. For best results, preview before editing.
 - **Continuation columns** (one table printed in two or more page columns, `01-02 Ael 51-52 Wulf`): joined into one result
   set in numeric order, even when extraction squeezed the columns down to single spaces, provided the whole block shows each
   column continuing exactly where the one before it ends. Spans may be written `01-02` or `01 - 02`. Single values
@@ -817,6 +862,9 @@ settings of its own.
   plain numbers beside one of those; a lone `–` may stand for "none"). The result sets are then left unnamed — name each one in
   the box above its column on the Review screen.
 - **Repeated headings** (`D100 SYLLABLE D100 SYLLABLE`) are read as one heading.
+
+One roll returns a matching result from every result set. A separate die that chooses which column to use still needs
+to be rolled and applied by hand.
 
 Anything the parser is not sure about is kept together and flagged on the Review screen: information (blue) for
 things it did and you may want to glance at, warnings (amber) for things to check.
@@ -840,10 +888,19 @@ copies or exports text — Copy Table Text (and Spaces), Copy for Sojour, Foundr
 exactly the plain text, as before. Only result text can be formatted (not table or result-set names). Pasting keeps
 text only: bold or italic in a copied PDF or web page is not brought in.
 
+## Editing result sets and adding copied rows
+
+Use **Result sets** to add a set or select the exact set to delete. You can edit a set's name above its rows or in its
+column heading when sets are side by side. A table with only one set has an optional name field and needs no tabs.
+
+In Review or Edit, choose **Paste rows…**, confirm the **Paste into** destination, and paste numbered rows. Choose
+**Add to end** or check the destination and existing row count before choosing **Replace all rows**. Closing the panel
+keeps unapplied text. If the destination is deleted, choose another set before applying the rows. When sets are shown
+side by side, changing one set's row count or ranges can make them appear on separate tabs.
+
 ## Cleaning up imperfect PDF copies (Review screen)
 
-A small toolbar above the rows offers deterministic, reversible fixes for the kind of damage a PDF copy leaves behind,
-so correcting it takes a click (or **Ctrl+J**) instead of retyping:
+The **Cleanup** menu above the rows offers fixes for the kind of damage a PDF copy leaves behind:
 
 - **Join With Previous Row** (**Ctrl+J**): joins the selected row into the row above it in the same result set — the
   shape a wrapped line leaves when the parser could not safely join it on its own. Refuses, with a message, if the
@@ -856,8 +913,7 @@ so correcting it takes a click (or **Ctrl+J**) instead of retyping:
 - **Normalize Text**: fixes non-breaking spaces, repeated whitespace and the `fi`/`fl` ligatures across the whole
   table, and tidies a range field's separator (`1 – 2`, `1 − 2` → `1-2`). It never touches punctuation or wording in
   result prose, and never alters dice text embedded in a row (`4D6+5` stays `4D6+5`).
-- **Undo Last Cleanup**: reverses the single most recent cleanup action above. Only one level deep — Review has no
-  general undo/redo history, so this is the smallest safe net rather than a full command stack.
+- **Undo Last Cleanup**: reverses the most recent cleanup action while its affected content can still be safely restored.
 
 A Unicode replacement character (`�`) left by a broken PDF font mapping is flagged on its row automatically, as a
 warning to review by hand; Gidubba never guesses what the missing character was or silently changes it.
@@ -880,7 +936,8 @@ repaired before Interpret runs, not only after:
   changed. One **Ctrl+Z** undoes the whole join. With no selection, or a selection within one line, Ctrl+J and Join
   Lines do the single-line join above.
 - **Normalize Text**: the same non-breaking-space, repeated-whitespace and `fi`/`fl` ligature fixes as Review's
-  Normalize Text, applied one line at a time so every line break is kept exactly as it was.
+  Normalize Text, applied one line at a time so every line break is kept. Try **Interpret** first for multi-column
+  tables. Normalize Text turns tabs and runs of spaces into single spaces, which can erase the gaps that mark columns.
 - **Dehyphenate**: removes PDF line-wrap hyphens from the raw text (`magnifi-` + a line break + `cent` becomes
   `magnificent`), including across the line's own line break. Ordinary hyphenated words (`well-made`, `half-orc`) are
   never touched.

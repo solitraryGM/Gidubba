@@ -7,7 +7,9 @@ using System.Threading;
 using System.Windows.Media;
 using System.Windows.Threading;
 using TableForge.Data;
+using TableForge.Dice;
 using TableForge.Domain;
+using TableForge.Export.Fgu;
 using TableForge.ViewModels;
 
 namespace TableForge.Tests;
@@ -42,7 +44,9 @@ internal sealed class UiHarness : IDisposable
 
     /// <param name="seed">Creates a "Dungeon" collection and lets the test fill it. Omit it for a brand-new installation
     /// (first launch): an empty database with no collections at all.</param>
-    public UiHarness(int roll, Action<AppDatabase, Collection>? seed = null)
+    public UiHarness(int roll, Action<AppDatabase, Collection>? seed = null, Func<string, string, bool>? confirm = null,
+        Func<FguExportReviewViewModel, bool>? reviewFguExport = null, FguExportSettingsStore? fguSettings = null,
+        Func<bool>? confirmDiscard = null, IDiceProvider? diceProvider = null)
     {
         PresentationTraceSources.Refresh();
         PresentationTraceSources.DataBindingSource.Listeners.Add(_listener);
@@ -55,10 +59,11 @@ internal sealed class UiHarness : IDisposable
             seed(Db, Collection);
         }
         Dice = new FixedDice(roll);
-        Main = new MainViewModel(Db, Dice, (_, _) => true, copyText: Copied.Add, chooseSaveFile: ChooseSave,
+        Main = new MainViewModel(Db, diceProvider ?? Dice, confirm ?? ((_, _) => true), copyText: Copied.Add, chooseSaveFile: ChooseSave,
             chooseCollectionFile: ChooseSave, chooseImportFile: () => ImportPath, confirmImport: _ => true,
             reviewPumExport: review => { PumReviews.Add(review); return SavePumReview; }, choosePumFile: ChooseSave,
-            now: () => new DateTime(2026, 10, 24, 12, 0, 0));
+            now: () => new DateTime(2026, 10, 24, 12, 0, 0),
+            reviewFguExport: reviewFguExport, fguSettings: fguSettings, confirmDiscard: confirmDiscard ?? (() => true));
         Window = new MainWindow
         {
             DataContext = Main,
@@ -114,7 +119,36 @@ internal sealed class UiHarness : IDisposable
         var button = One<Button>(b => b.IsVisible && b.Content as string == "Export…");
         Click("Export…");
         Assert.True(button.ContextMenu.IsOpen, "Export… should open its menu");
-        var item = button.ContextMenu.Items.OfType<MenuItem>().Single(i => i.Header as string == header);
+        ChooseMenuItem(button.ContextMenu, header);
+    }
+
+    public ContextMenu OpenCollectionMenu()
+    {
+        var button = One<Button>(b => b.Name == "ManageCollectionButton");
+        Click("Manage collection ▾");
+        Assert.True(button.ContextMenu.IsOpen);
+        return button.ContextMenu;
+    }
+
+    public void ChooseCollectionAction(string header) => ChooseMenuItem(OpenCollectionMenu(), header);
+
+    public void ChooseEditorAction(string menu, string header, string? destination = null)
+    {
+        var button = One<Button>(b => b.IsVisible && Equals(b.Content, menu));
+        Click(menu);
+        Assert.True(button.ContextMenu.IsOpen);
+        ChooseMenuItem(button.ContextMenu, header, destination);
+    }
+
+    private void ChooseMenuItem(ContextMenu menu, string header, string? destination = null)
+    {
+        var item = menu.Items.OfType<MenuItem>().Single(i => i.Header as string == header);
+        if (destination is not null)
+        {
+            item.IsSubmenuOpen = true;
+            Layout();
+            item = item.Items.OfType<MenuItem>().Single(i => Equals(i.Header, destination));
+        }
         Assert.True(item.IsEnabled, $"'{header}' should be enabled");
         ((IInvokeProvider)new MenuItemAutomationPeer(item).GetPattern(PatternInterface.Invoke)).Invoke();
         Layout();
@@ -177,14 +211,14 @@ public class LinkedViewTests
             using var ui = new UiHarness(68, (db, c) => db.SaveTable(Fixtures.RoomFeatures(c.Id)));
 
             ui.SelectTable("Room Features");
-            Assert.Contains(ui.Texts(), t => t.Text == "Room Features" && t.FontSize == 24);
+            Assert.Contains(ui.Texts(), t => t.Name == "CurrentTableHeading" && t.Text == "Room Features");
             Assert.Contains(ui.Texts(), t => t.Text == "Not rolled yet.");
             ui.Click("Roll");
 
             // The number is shown once, not once per result set.
             Assert.Equal(["Rolled 68"], ui.Texts().Where(t => t.Text.StartsWith("Rolled")).Select(t => t.Text).ToArray());
 
-            var outputs = ui.Texts().Where(t => t.FontSize == 26).Select(t => t.Text).ToArray();
+            var outputs = ui.Texts().Where(t => t.Name == "ResultText").Select(t => t.Text).ToArray();
             Assert.Equal(["Smell of burning flesh", "Hissing", "Grated floors reveal dozens of people below"], outputs);
             foreach (var heading in new[] { "Ambient", "Noise", "General Feature" })
                 Assert.Contains(ui.Texts(), t => t.Text == heading && t.FontWeight == FontWeights.SemiBold);
@@ -201,17 +235,17 @@ public class LinkedViewTests
 
             ui.SelectTable("Scavenging");
             ui.Click("Roll");
-            Assert.Contains(ui.Texts(), t => t.Text == "1x Scavenged Item" && t.FontSize == 26);
+            Assert.Contains(ui.Texts(), t => t.Text == "1x Scavenged Item" && t.Name == "ResultText");
             Assert.True(ui.HasVisibleButton("Open Scavenged Items"));
 
             // Follow: the child becomes current but is NOT rolled.
             ui.Click("Open Scavenged Items");
             Assert.Equal(1, ui.Dice.Calls);
             Assert.Equal(2, ((RollViewModel)ui.Main.Current!).Steps.Count);
-            Assert.Contains(ui.Texts(), t => t.Text == "Scavenged Items" && t.FontSize == 24);
-            Assert.Contains(ui.Texts(), t => t.Text == "Not rolled yet.");               // the child shows as un-rolled
+            Assert.Contains(ui.Texts(), t => t.Text == "Scavenged Items" && t.Name == "StepTitleText");
+            Assert.Contains(ui.Texts(), t => t.Text == "Press Roll above to continue."); // the child shows as un-rolled, and what to do
             Assert.Equal(["Rolled 6"], ui.Texts().Where(t => t.Text.StartsWith("Rolled")).Select(t => t.Text).ToArray());
-            Assert.Equal(["1x Scavenged Item"], ui.Texts().Where(t => t.FontSize == 26).Select(t => t.Text).ToArray());
+            Assert.Equal(["1x Scavenged Item"], ui.Texts().Where(t => t.Name == "ResultText").Select(t => t.Text).ToArray());
             Assert.False(ui.HasVisibleButton("Open Scavenged Items"));                    // parent's action is spent
             Assert.Contains(ui.Texts(), t => t.Text == "→ Scavenged Items");
 
@@ -220,14 +254,14 @@ public class LinkedViewTests
             ui.Click("Roll");
             Assert.Equal(2, ui.Dice.Calls);
             Assert.Equal(["Rolled 6", "Rolled 12"], ui.Texts().Where(t => t.Text.StartsWith("Rolled")).Select(t => t.Text).ToArray());
-            Assert.Equal(["1x Scavenged Item", "D4 rations"], ui.Texts().Where(t => t.FontSize == 26).Select(t => t.Text).ToArray());
-            Assert.Equal(["Scavenging", "Scavenged Items"], ui.Texts().Where(t => t.FontSize == 24).Select(t => t.Text).ToArray());
+            Assert.Equal(["1x Scavenged Item", "D4 rations"], ui.Texts().Where(t => t.Name == "ResultText").Select(t => t.Text).ToArray());
+            Assert.Equal(["Scavenging", "Scavenged Items"], ui.Texts().Where(t => t.Name == "StepTitleText").Select(t => t.Text).ToArray());
 
-            // Rolling the child again stays grouped under it rather than adding a level.
+            // Rolling the child again replaces its outcome without adding a level.
             ui.Dice.Value = 20;
             ui.Click("Roll");
             Assert.Equal(2, ((RollViewModel)ui.Main.Current!).Steps.Count);
-            Assert.Equal(["Rolled 6", "Rolled 12", "Rolled 20"], ui.Texts().Where(t => t.Text.StartsWith("Rolled")).Select(t => t.Text).ToArray());
+            Assert.Equal(["Rolled 6", "Rolled 20"], ui.Texts().Where(t => t.Text.StartsWith("Rolled")).Select(t => t.Text).ToArray());
         });
     }
 
@@ -242,7 +276,7 @@ public class LinkedViewTests
             ui.Click("Roll");
             ui.Click("Open Unusual Temperature");
             Assert.Contains(ui.Texts(), t => t.Text == "d4 · legal rolls 1–4");
-            Assert.Contains(ui.Texts(), t => t.Text == "Not rolled yet.");
+            Assert.Contains(ui.Texts(), t => t.Text == "Press Roll above to continue.");
             Assert.Equal(["d20"], ui.Dice.Requested);                                  // following never rolls
 
             ui.Dice.Value = 3;
@@ -253,9 +287,9 @@ public class LinkedViewTests
             Assert.Equal("Unusual Temperature", session.Current.Table.Name);
             Assert.Single(session.Steps[0].Outcomes);                                   // the parent was not rerolled
             Assert.Single(session.Steps[1].Outcomes);
-            Assert.DoesNotContain(ui.Texts(), t => t.Text == "Not rolled yet.");
+            Assert.DoesNotContain(ui.Texts(), t => t.Name == "NotRolledText");
             Assert.Equal(["Rolled 19", "Rolled 3"], ui.Texts().Where(t => t.Text.StartsWith("Rolled")).Select(t => t.Text).ToArray());
-            Assert.Equal(["Unusual Temperature", "Heatwave"], ui.Texts().Where(t => t.FontSize == 26).Select(t => t.Text).ToArray());
+            Assert.Equal(["Unusual Temperature", "Heatwave"], ui.Texts().Where(t => t.Name == "ResultText").Select(t => t.Text).ToArray());
         });
     }
 
@@ -269,7 +303,7 @@ public class LinkedViewTests
             ui.SelectTable("Scavenging");
             ui.Click("Roll");
 
-            Assert.Contains(ui.Texts(), t => t.Text == "2x Scavenged Items" && t.FontSize == 26);
+            Assert.Contains(ui.Texts(), t => t.Text == "2x Scavenged Items" && t.Name == "ResultText");
             Assert.Contains(ui.Texts(), t => t.Text.StartsWith("⚠ Unresolved link to “Scavenged Items”"));
             Assert.False(ui.HasVisibleButton("Open Scavenged Items"));
             Assert.Single(((RollViewModel)ui.Main.Current!).Steps);
@@ -304,7 +338,7 @@ public class LinkedViewTests
             var noiseLinkChoices = ui.All<ComboBox>().First(c => rows.IsAncestorOf(c)).Items.Cast<LinkChoice>().Select(c => c.Label).ToArray();
             Assert.Equal(["(no link)", "Unresolved name…", "Room Features", "Scavenged Items", "Scavenging"], noiseLinkChoices);
 
-            ui.Click("Add result set");
+            ui.ChooseEditorAction("Result sets ▾", "Add result set");
             Assert.Equal(4, tabs.Items.Count);
             Assert.Single(rows.Items);
             ui.One<TextBox>(t => t.Name == "SetNameBox").Text = "Lighting";
@@ -316,8 +350,11 @@ public class LinkedViewTests
             Assert.Contains(ui.Texts(), t => t.Text.Contains("Lighting: Row 2 includes 101"));   // validation reported under the set's name
             Assert.Contains(ui.All<TextBlock>(), t => t.Name == "NotesText" && t.IsVisible);     // and attached to the row
 
-            ui.Click("Delete result set");
+            tabs.SelectedIndex = 0;
+            ui.Layout();
+            ui.ChooseEditorAction("Result sets ▾", "Delete result set", "Result set 4 — Lighting");
             Assert.Equal(3, tabs.Items.Count);
+            Assert.Equal("Ambient", ((ResultSetEditorViewModel)tabs.SelectedItem).Name);
             Assert.DoesNotContain(ui.Texts(), t => t.Text.Contains("Lighting"));
             Assert.True(ui.One<Button>(b => b.Content as string == "Save Table").IsEnabled);
         });
